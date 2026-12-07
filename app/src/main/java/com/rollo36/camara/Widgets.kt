@@ -241,7 +241,66 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
     fun blackout(ms: Long) { blackoutUntil = System.currentTimeMillis() + ms; invalidate() }
     fun focus(x: Float, y: Float) { focusAt = x to y; focusUntil = System.currentTimeMillis() + 1200; invalidate() }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { vigP.shader = null }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { vigP.shader = null; eyeP.shader = null }
+
+    private val eyeP = Paint()
+    private val screenP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 235, 230, 218); style = Paint.Style.STROKE; strokeWidth = ctx.dp(1f) }
+    private val splitP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(110, 0, 0, 0); strokeWidth = ctx.dp(1.2f) }
+    private val prismP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = BitmapShader(prismTile(ctx), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+    private val ringPath = Path().apply { fillType = Path.FillType.EVEN_ODD }
+
+    /** Pantalla de enfoque de réflex: telémetro partido, anillo de microprismas y marco de medición. */
+    private fun drawFocusingScreen(c: Canvas, w: Float, h: Float) {
+        val cx = w / 2; val cy = h / 2
+        val r = w * 0.075f
+        val r2 = r * 1.75f
+        // anillo de microprismas (brilla y "titila" si la imagen está desenfocada)
+        ringPath.reset()
+        ringPath.addCircle(cx, cy, r2, Path.Direction.CW)
+        ringPath.addCircle(cx, cy, r, Path.Direction.CW)
+        prismP.alpha = if (manualFocus != null) 120 else 70
+        c.drawPath(ringPath, prismP)
+        c.drawCircle(cx, cy, r2, screenP)
+        // círculo partido: mitades con tono ligeramente distinto, como las dos cuñas del prisma
+        splitP.style = Paint.Style.FILL
+        splitP.color = Color.argb(28, 255, 240, 210)
+        c.drawArc(cx - r, cy - r, cx + r, cy + r, 180f, 180f, true, splitP)
+        splitP.color = Color.argb(28, 0, 10, 30)
+        c.drawArc(cx - r, cy - r, cx + r, cy + r, 0f, 180f, true, splitP)
+        splitP.style = Paint.Style.STROKE
+        splitP.color = Color.argb(150, 20, 18, 16)
+        c.drawLine(cx - r, cy, cx + r, cy, splitP)
+        c.drawCircle(cx, cy, r, screenP)
+        // círculo de medición ponderada al centro
+        val rm = w * 0.3f
+        screenP.alpha = 70
+        c.drawCircle(cx, cy, rm, screenP)
+        screenP.alpha = 150
+        // pequeño marco del área cubierta (~95%), como en las réflex reales
+        val m = w * 0.025f
+        screenP.alpha = 60
+        c.drawRoundRect(m, m, w - m, h - m, m, m, screenP)
+        screenP.alpha = 150
+    }
+
+    private fun prismTile(ctx: Context): Bitmap {
+        val n = (ctx.dp(4f)).toInt().coerceAtLeast(3)
+        val b = Bitmap.createBitmap(n * 2, n * 2, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 255, 255, 255) }
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
+        // pirámides diminutas: una mitad clara y una oscura en cada celda
+        for (i in 0..1) for (j in 0..1) {
+            val x = i * n.toFloat(); val y = j * n.toFloat()
+            val tri1 = Path().apply { moveTo(x, y); lineTo(x + n, y); lineTo(x, y + n); close() }
+            val tri2 = Path().apply { moveTo(x + n, y); lineTo(x + n, y + n); lineTo(x, y + n); close() }
+            cv.drawPath(tri1, if ((i + j) % 2 == 0) light else dark)
+            cv.drawPath(tri2, if ((i + j) % 2 == 0) dark else light)
+        }
+        return b
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -265,14 +324,7 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
         }
         c.drawRect(0f, 0f, w, h, vigP)
 
-        // esquinas de encuadre y círculo central de enfoque
-        val m = w * 0.07f; val l = w * 0.07f
-        c.drawLine(m, m, m + l, m, lineP); c.drawLine(m, m, m, m + l, lineP)
-        c.drawLine(w - m, m, w - m - l, m, lineP); c.drawLine(w - m, m, w - m, m + l, lineP)
-        c.drawLine(m, h - m, m + l, h - m, lineP); c.drawLine(m, h - m, m, h - m - l, lineP)
-        c.drawLine(w - m, h - m, w - m - l, h - m, lineP); c.drawLine(w - m, h - m, w - m, h - m - l, lineP)
-        c.drawCircle(w / 2, h / 2, w * 0.09f, lineP)
-        c.drawLine(w / 2 - w * 0.09f, h / 2, w / 2 + w * 0.09f, h / 2, lineP)
+        drawFocusingScreen(c, w, h)
 
         focusAt?.let { (fx, fy) ->
             if (now < focusUntil) {
@@ -296,7 +348,15 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
             peakP.alpha = 220
             c.drawBitmap(pb, peakM, peakP)
         }
-        manualFocus?.let { c.drawText("MF  $it", w * 0.07f, h - w * 0.07f - mfP.textSize * 0.6f, mfP) }
+        // sombra del ocular: el borde de la imagen se oscurece como al mirar por un prisma
+        if (eyeP.shader == null) {
+            eyeP.shader = RadialGradient(
+                w / 2, h / 2, (Math.hypot(w.toDouble(), h.toDouble()) / 2).toFloat(),
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(120, 0, 0, 0), Color.argb(235, 0, 0, 0)),
+                floatArrayOf(0f, 0.62f, 0.86f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        c.drawRect(0f, 0f, w, h, eyeP)
 
         if (now < blackoutUntil) c.drawRect(0f, 0f, w, h, blackP)
         postInvalidateOnAnimation()
@@ -343,4 +403,78 @@ class CanisterView(ctx: Context, val stock: FilmStock) : View(ctx) {
     private fun shade(col: Int, f: Float) = Color.rgb(
         (Color.red(col) * f).toInt().coerceIn(0, 255), (Color.green(col) * f).toInt().coerceIn(0, 255), (Color.blue(col) * f).toInt().coerceIn(0, 255)
     )
+}
+
+
+/**
+ * Franja de datos bajo la imagen, como los LEDs verdes del visor de una réflex:
+ * velocidad, diafragma, escala de exposición, ISO y fotos restantes.
+ */
+class LedBarView(ctx: Context) : View(ctx) {
+    var shutter = "125"; var aperture = "1.8"; var iso = "400"
+    var manual = false; var mf: String? = null; var frames = 36; var flash = false
+    private var ev = 0f
+    private var shownEv = 0f
+    private val green = Color.rgb(120, 255, 106)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ctx.mono(true); textSize = ctx.dp(12.5f); color = green
+        setShadowLayer(ctx.dp(4f), 0f, 0f, Color.argb(200, 70, 255, 60))
+    }
+    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ctx.mono(true); textSize = ctx.dp(9f); color = green
+        setShadowLayer(ctx.dp(3f), 0f, 0f, Color.argb(200, 70, 255, 60))
+    }
+    private val dim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 120, 255, 106); strokeWidth = ctx.dp(1.4f) }
+    private val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = green; style = Paint.Style.FILL
+        setShadowLayer(ctx.dp(4f), 0f, 0f, Color.argb(220, 70, 255, 60))
+    }
+    private val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ctx.mono(true); textSize = ctx.dp(13f); color = Color.rgb(255, 176, 58)
+        setShadowLayer(ctx.dp(4f), 0f, 0f, Color.argb(200, 255, 140, 30))
+    }
+    private val d = ctx.dp(1f)
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }  // para el brillo de los LEDs
+
+    fun setEv(v: Float) { ev = v.coerceIn(-2.4f, 2.4f); postInvalidateOnAnimation() }
+    fun refresh() = invalidate()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val base = h * 0.66f
+        var x = d * 8
+        c.drawText(shutter, x, base, txt); x += txt.measureText(shutter) + d * 10
+        val ap = "F$aperture"
+        c.drawText(ap, x, base, txt); x += txt.measureText(ap) + d * 12
+
+        // escala de exposición  − · · ▪ · · +
+        val scaleW = (w * 0.26f).coerceAtMost(d * 112)
+        val sx = x; val mid = h * 0.42f
+        c.drawText("−", sx, base, small)
+        c.drawText("+", sx + scaleW - small.measureText("+"), base, small)
+        val left = sx + d * 9; val right = sx + scaleW - d * 9
+        for (k in -4..4) {
+            val tx = left + (right - left) * (k + 4) / 8f
+            val th = if (k % 2 == 0) h * 0.22f else h * 0.12f
+            c.drawLine(tx, mid - th / 2 + d * 2, tx, mid + th / 2 + d * 2, dim)
+        }
+        shownEv += (ev - shownEv) * 0.25f
+        val mx = left + (right - left) * ((shownEv / 2.4f).coerceIn(-1f, 1f) + 1f) / 2f
+        val tri = Path().apply { moveTo(mx - d * 4, h * 0.8f); lineTo(mx + d * 4, h * 0.8f); lineTo(mx, h * 0.62f); close() }
+        c.drawPath(tri, lit)
+        x = sx + scaleW + d * 12
+
+        c.drawText(iso, x, base, txt); x += txt.measureText(iso) + d * 3
+        c.drawText("ISO", x, base - d * 5, small); x += small.measureText("ISO") + d * 10
+        mf?.let { c.drawText("MF", x, base - d * 5, small) }
+
+        // a la derecha: rayo de flash (ámbar) y fotos restantes, como el contador del visor
+        val fr = frames.coerceAtLeast(0).toString()
+        val fw = txt.measureText(fr)
+        c.drawText(fr, w - fw - d * 8, base, txt)
+        if (flash) c.drawText("ϟ", w - fw - d * 24, base, amber)
+        if (manual) c.drawText("M", w - fw - d * (if (flash) 40 else 24), base, txt)
+        if (abs(ev - shownEv) > 0.01f) postInvalidateOnAnimation()
+    }
 }

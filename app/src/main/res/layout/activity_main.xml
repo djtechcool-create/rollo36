@@ -107,33 +107,53 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp">
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
 
-        <com.rollo36.camara.AspectFrame
-            android:id="@+id/finder"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+        <!-- Ocular: goma del visor, pantalla de enfoque y franja de LEDs -->
+        <LinearLayout
+            android:id="@+id/eyepiece"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:background="@drawable/finder">
+            android:background="@drawable/eyepiece"
+            android:orientation="vertical"
+            android:paddingStart="14dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="8dp">
 
-            <androidx.camera.view.PreviewView
-                android:id="@+id/preview"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+            <com.rollo36.camara.AspectFrame
+                android:id="@+id/finder"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:background="#000000">
 
-            <TextView
-                android:id="@+id/permissionText"
+                <androidx.camera.view.PreviewView
+                    android:id="@+id/preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <TextView
+                    android:id="@+id/permissionText"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/courier_prime"
+                    android:gravity="center"
+                    android:padding="24dp"
+                    android:text="@string/no_camera_permission"
+                    android:textColor="@color/paper"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </com.rollo36.camara.AspectFrame>
+
+            <FrameLayout
+                android:id="@+id/ledHolder"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fontFamily="@font/courier_prime"
-                android:gravity="center"
-                android:padding="24dp"
-                android:text="@string/no_camera_permission"
-                android:textColor="@color/paper"
-                android:textSize="14sp"
-                android:visibility="gone" />
-        </com.rollo36.camara.AspectFrame>
+                android:layout_height="30dp"
+                android:background="#000000" />
+        </LinearLayout>
     </FrameLayout>
 
     <!-- Pestañas de ajuste + dial -->

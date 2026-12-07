@@ -75,9 +75,11 @@ import kotlin.math.roundToInt
 
 /** Contenedor 3:4 para el visor (las fotos salen en 4:3). */
 class AspectFrame(ctx: Context, attrs: AttributeSet?) : FrameLayout(ctx, attrs) {
+    /** Alto reservado debajo (la franja de LEDs del ocular). */
+    var reserve = 0
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val h = (MeasureSpec.getSize(heightMeasureSpec) - reserve).coerceAtLeast(1)
         var fw = w
         var fh = w * 4 / 3
         if (fh > h) { fh = h; fw = h * 3 / 4 }
@@ -96,6 +98,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var dial: DialView
     private lateinit var meter: MeterView
     private lateinit var overlay: ViewfinderOverlay
+    private lateinit var led: LedBarView
+    private var apertureText = "1.8"
     private val canisters = mutableListOf<CanisterView>()
 
     private var provider: ProcessCameraProvider? = null
@@ -256,9 +260,12 @@ class MainActivity : ComponentActivity() {
         b.finder.clipToOutline = true
         b.finder.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, 10 * resources.displayMetrics.density)
+                outline.setRoundRect(0, 0, view.width, view.height, 6 * resources.displayMetrics.density)
             }
         }
+        b.finder.reserve = (40 * resources.displayMetrics.density).toInt()  // 30dp LEDs + 8dp margen + 2
+        led = LedBarView(this)
+        b.ledHolder.addView(led, FrameLayout.LayoutParams(-1, -1))
         meter = MeterView(this)
         b.meterHolder.addView(meter, FrameLayout.LayoutParams(-1, -1))
         dial = DialView(this)
@@ -495,6 +502,9 @@ class MainActivity : ComponentActivity() {
         shutterValues = if (expRange != null) allSh.filter { it.second in expRange.lower..expRange.upper } else allSh
         if (shutterValues.isEmpty()) shutterValues = allSh.subList(6, 10)
 
+        info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull()?.let {
+            apertureText = if (it == it.toInt().toFloat()) it.toInt().toString() else String.format(java.util.Locale.US, "%.1f", it)
+        }
         val minFocus = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
         // anillo de enfoque: de infinito a la distancia mínima, más pasos cerca (como un objetivo real)
         val steps = 32
@@ -661,6 +671,7 @@ class MainActivity : ComponentActivity() {
             val now = System.currentTimeMillis()
             runOnUiThread {
                 meter.setEv(ev)
+                led.setEv(ev)
                 if (now - lastLcdUpdate > 250) { lastLcdUpdate = now; updateExposureText() }
             }
         } catch (_: Exception) {
@@ -714,6 +725,14 @@ class MainActivity : ComponentActivity() {
         val ev = if (!manual && evIdx != 0) "  " + evLabels().getOrElse(evIdx - evRange.first) { "" } else ""
         val mf = if (focusIdx > 0) "  MF " + (focusValues.getOrNull(focusIdx)?.first ?: "") else ""
         b.exposureText.text = "$mode  $sh  ISO $iso$ev$mf$wb"
+        led.shutter = sh.removePrefix("1/")
+        led.aperture = apertureText
+        led.iso = iso.toString()
+        led.manual = manual
+        led.mf = if (focusIdx > 0) focusValues.getOrNull(focusIdx)?.first else null
+        led.frames = 37 - frame
+        led.flash = !manual && flashMode != ImageCapture.FLASH_MODE_OFF
+        led.refresh()
     }
 
     // ------------------------------------------------------------------ disparo
