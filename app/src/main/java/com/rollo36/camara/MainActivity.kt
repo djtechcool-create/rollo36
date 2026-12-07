@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var b: ActivityMainBinding
     private val prefs by lazy { getSharedPreferences("rollo36", MODE_PRIVATE) }
-    private val sound = AnalogSound()
+    private val sound by lazy { AnalogSound(applicationContext) }
     private val analysisExec = Executors.newSingleThreadExecutor()
 
     private lateinit var dial: DialView
@@ -193,6 +193,8 @@ class MainActivity : ComponentActivity() {
         buildStockRow()
         wireButtons()
         sound.enabled = prefs.getBoolean("sound", true)
+        // los botones de volumen del teléfono controlan el volumen de los sonidos de la cámara
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
@@ -738,7 +740,8 @@ class MainActivity : ComponentActivity() {
     // ------------------------------------------------------------------ disparo
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+        // bajar volumen = disparador; subir volumen sigue subiendo el sonido
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             if (event?.repeatCount == 0) shoot()
             return true
         }
@@ -752,7 +755,11 @@ class MainActivity : ComponentActivity() {
         busyShutter = true
         val exposureSec = if (manual && shutterValues.isNotEmpty()) shutterValues[shIdx].second / 1e9 else liveExposureNs / 1e9
         sound.shutter(exposureSec)
-        b.shutterBtn.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        // el botón se hunde como un disparador mecánico y el LCD parpadea
+        b.shutterBtn.animate().scaleX(0.9f).scaleY(0.9f).setDuration(60).withEndAction {
+            b.shutterBtn.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+        }.start()
+        b.lcd.animate().alpha(0.35f).setDuration(50).withEndAction { b.lcd.animate().alpha(1f).setDuration(220).start() }.start()
         overlay.blackout((90 + exposureSec * 1000).toLong().coerceAtMost(1100))
 
         val shotFrame = frame
@@ -893,5 +900,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         analysisExec.shutdown()
+        sound.release()
     }
 }

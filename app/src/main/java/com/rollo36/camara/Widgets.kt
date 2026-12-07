@@ -260,7 +260,7 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
         ringPath.reset()
         ringPath.addCircle(cx, cy, r2, Path.Direction.CW)
         ringPath.addCircle(cx, cy, r, Path.Direction.CW)
-        prismP.alpha = if (manualFocus != null) 120 else 70
+        prismP.alpha = if (manualFocus != null) 55 else 28
         c.drawPath(ringPath, prismP)
         c.drawCircle(cx, cy, r2, screenP)
         // círculo partido: mitades con tono ligeramente distinto, como las dos cuñas del prisma
@@ -286,7 +286,7 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
     }
 
     private fun prismTile(ctx: Context): Bitmap {
-        val n = (ctx.dp(4f)).toInt().coerceAtLeast(3)
+        val n = (ctx.dp(1.6f)).toInt().coerceAtLeast(2)
         val b = Bitmap.createBitmap(n * 2, n * 2, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b)
         val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 255, 255, 255) }
@@ -306,13 +306,14 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
         val w = width.toFloat(); val h = height.toFloat()
         val now = System.currentTimeMillis()
         // el grano cambia a ~20 fps, como si "hirviera"
-        if (now - lastFrame > 48) {
+        if (now - lastFrame > 400) {
             lastFrame = now
             gm.setScale(scale * 0.9f, scale * 0.9f)
             gm.postTranslate(rnd.nextFloat() * 256, rnd.nextFloat() * 256)
             grainP.shader.setLocalMatrix(gm)
         }
-        grainP.alpha = (40 + grainAmt * 110).toInt().coerceAtMost(200)
+        // un visor real no tiene grano: solo una textura esmerilada casi invisible
+        grainP.alpha = 10
         c.drawRect(0f, 0f, w, h, grainP)
 
         if (vigP.shader == null) {
