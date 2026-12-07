@@ -228,6 +228,25 @@ object FilmProcessor {
         return out
     }
 
+    /** Copia a la galería un JPEG ya revelado (modo analógico). */
+    fun saveFile(ctx: Context, file: java.io.File, name: String): Uri? {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Rollo36")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val cr = ctx.contentResolver
+        val uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        cr.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        if (Build.VERSION.SDK_INT >= 29) {
+            values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0); cr.update(uri, values, null, null)
+        }
+        return uri
+    }
+
     fun save(ctx: Context, bmp: Bitmap): Uri? {
         val name = "R36_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
         val values = ContentValues().apply {

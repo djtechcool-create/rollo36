@@ -56,6 +56,15 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -116,6 +125,28 @@ class MainActivity : ComponentActivity() {
     private var busyShutter = false
     private var rewinding = false
 
+    // ---- modo cine
+    private var cine = false
+    private var cineFormat = CineFormat.MM16
+    private var processor: CineProcessor? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var recording: Recording? = null
+    private var torch = false
+    private var lastMime = "image/*"
+
+    // ---- modo 100% analógico
+    private var analog = false
+    private var anLoaded = false
+    private var anTotal = 36
+    private var anShot = 0
+    private var anWound = false
+    private var anRoll = ""
+    private lateinit var lever: LeverView
+    private var loadingView: LoadingView? = null
+    private var darkroomView: DarkroomView? = null
+    private val content: FrameLayout get() = findViewById(android.R.id.content)
+    private fun rollDir() = java.io.File(filesDir, "rollos/$anRoll").apply { mkdirs() }
+
     // ---- capacidades del sensor
     private var manualSupported = false
     private var isoValues = listOf(100, 200, 400, 800, 1600)
@@ -154,6 +185,8 @@ class MainActivity : ComponentActivity() {
         if (res[Manifest.permission.CAMERA] == true) startCamera() else showPermissionHint()
     }
 
+    private val audioLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val pickLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) developImported(uri)
     }
@@ -169,6 +202,7 @@ class MainActivity : ComponentActivity() {
                     else -> Surface.ROTATION_0
                 }
                 imageCapture?.targetRotation = rot
+                if (recording == null) videoCapture?.targetRotation = rot
             }
         }
     }
@@ -199,10 +233,19 @@ class MainActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else requestPerms()
+        refreshModeRow()
+        refreshCanisters()
+        refreshThumb()
+        if (analog && !anLoaded) b.root.post { showLoading() }
     }
 
     override fun onResume() { super.onResume(); orientationListener.enable() }
-    override fun onPause() { super.onPause(); orientationListener.disable(); saveState() }
+    override fun onPause() {
+        super.onPause()
+        orientationListener.disable()
+        recording?.stop()
+        saveState()
+    }
 
     private fun requestPerms() {
         val perms = mutableListOf(Manifest.permission.CAMERA)
@@ -232,7 +275,17 @@ class MainActivity : ComponentActivity() {
         evIdx = prefs.getInt("ev", 0)
         wbIdx = prefs.getInt("wb", 0)
         focusIdx = 0
-        tab = if (manual) "ISO" else "EV"
+        cine = prefs.getBoolean("cine", false)
+        analog = prefs.getBoolean("analog", false) && !cine
+        anLoaded = prefs.getBoolean("an_loaded", false)
+        anTotal = prefs.getInt("an_total", 36)
+        anShot = prefs.getInt("an_shot", 0)
+        anWound = prefs.getBoolean("an_wound", false)
+        anRoll = prefs.getString("an_roll", "") ?: ""
+        if (analog && anLoaded) stock = FilmStock.byId(prefs.getString("an_stock", stock.id))
+        cineFormat = CineFormat.entries.getOrElse(prefs.getInt("formato", 1)) { CineFormat.MM16 }
+        if (cine) manual = false
+        tab = if (cine) "FORMATO" else if (manual) "ISO" else "EV"
     }
 
     private fun saveState() {
@@ -240,6 +293,10 @@ class MainActivity : ComponentActivity() {
             .putString("stock", stock.id).putInt("frame", frame).putInt("roll", roll)
             .putBoolean("manual", manual).putBoolean("back", backLens).putInt("flash", flashMode)
             .putInt("iso", isoIdx).putInt("sh", shIdx).putInt("ev", evIdx).putInt("wb", wbIdx)
+            .putBoolean("cine", cine).putInt("formato", cineFormat.ordinal)
+            .putBoolean("analog", analog).putBoolean("an_loaded", anLoaded).putInt("an_total", anTotal)
+            .putInt("an_shot", anShot).putBoolean("an_wound", anWound).putString("an_roll", anRoll)
+            .putString("an_stock", if (analog && anLoaded) stock.id else prefs.getString("an_stock", stock.id))
             .apply()
     }
 
@@ -270,6 +327,14 @@ class MainActivity : ComponentActivity() {
         b.ledHolder.addView(led, FrameLayout.LayoutParams(-1, -1))
         meter = MeterView(this)
         b.meterHolder.addView(meter, FrameLayout.LayoutParams(-1, -1))
+        lever = LeverView(this)
+        b.leverHolder.addView(lever, FrameLayout.LayoutParams(-1, -1))
+        lever.onStep = { sound.tick() }
+        lever.onWound = { analogWound() }
+        lever.onLockedTry = {
+            if (anShot >= anTotal) finishRoll()
+            else Toast.makeText(this, "La película ya está avanzada. Dispara.", Toast.LENGTH_SHORT).show()
+        }
         dial = DialView(this)
         b.dialHolder.addView(dial, FrameLayout.LayoutParams(-1, -1))
         dial.onTick = { sound.tick() }
@@ -296,14 +361,17 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshCanisters() {
         canisters.forEach { it.selectedState = it.stock.id == stock.id }
-        b.stockName.text = "${stock.name} ${stock.iso}"
         updateCounter()
     }
 
     private fun selectStock(s: FilmStock) {
         if (s.id == stock.id || rewinding) return
+        if (analog && anLoaded) {
+            Toast.makeText(this, "Hay un rollo de ${stock.name} en la cámara. Termínalo o rebobínalo (menú ≡) para cambiarlo.", Toast.LENGTH_LONG).show()
+            return
+        }
         b.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        if (frame > 1) {
+        if (frame > 1 && !cine && !analog) {
             rewind { loadStock(s) }
         } else loadStock(s)
     }
@@ -318,6 +386,16 @@ class MainActivity : ComponentActivity() {
 
     /** El visor aproxima el carrete en vivo (filtro de color en GPU + grano animado). */
     private fun applyLook() {
+        processor?.stock = stock
+        processor?.format = cineFormat
+        overlay.cine = cine
+        if (cine) {
+            // en cine el efecto lo pinta OpenGL directamente en el visor y en el video
+            if (Build.VERSION.SDK_INT >= 31) b.preview.setRenderEffect(null)
+            else b.preview.setLayerType(View.LAYER_TYPE_NONE, null)
+            overlay.setLook(stock)
+            return
+        }
         val cm = stock.previewMatrix()
         if (Build.VERSION.SDK_INT >= 31) {
             b.preview.setRenderEffect(RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm)))
@@ -328,20 +406,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateCounter() {
+        if (cine) {
+            if (recording == null) { b.frameCount.text = "00:00"; b.frameTotal.text = "" }
+            b.stockName.text = "${stock.name} ${stock.iso} · ${cineFormat.label}"
+            return
+        }
+        if (analog) {
+            val n = if (!anLoaded) 0 else if (anWound) anShot + 1 else anShot
+            b.frameCount.text = if (anLoaded) String.format("%02d", n) else "--"
+            b.frameTotal.text = "/$anTotal"
+            b.stockName.text = if (anLoaded) "${stock.name} ${stock.iso}" else "SIN ROLLO"
+            return
+        }
         b.frameCount.text = String.format("%02d", frame.coerceAtMost(36))
+        b.frameTotal.text = "/36"
+        b.stockName.text = "${stock.name} ${stock.iso}"
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun wireButtons() {
-        b.shutterBtn.setOnClickListener { shoot() }
+        b.shutterBtn.setOnClickListener { if (cine) toggleRecording() else shoot() }
+        b.modePhoto.setOnClickListener { setMode("foto") }
+        b.modeCine.setOnClickListener { setMode("cine") }
+        b.modeAnalog.setOnClickListener { setMode("analog") }
+        refreshModeRow()
         b.thumb.setOnClickListener {
+            if (analog) {
+                Toast.makeText(this, "Como en una cámara de verdad: verás las fotos cuando reveles el rollo ($anShot/$anTotal).", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             lastUri?.let { uri ->
                 runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, lastMime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }
             }
         }
         b.modeBtn.setOnClickListener {
+            if (cine) {
+                Toast.makeText(this, "En CINE la exposición es automática; corrige con EV.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             if (!manual && !manualSupported) {
                 Toast.makeText(this, "Este teléfono no permite ISO y velocidad manuales. Usa EV y BLANCO en modo A.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
@@ -354,6 +458,12 @@ class MainActivity : ComponentActivity() {
             applyCameraSettings()
         }
         b.flashBtn.setOnClickListener {
+            if (cine) {
+                torch = !torch
+                camera?.cameraControl?.enableTorch(torch)
+                refreshFlash(); sound.tick()
+                return@setOnClickListener
+            }
             flashMode = when (flashMode) {
                 ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
                 ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
@@ -364,6 +474,7 @@ class MainActivity : ComponentActivity() {
             sound.tick()
         }
         b.flipBtn.setOnClickListener {
+            if (recording != null) return@setOnClickListener
             backLens = !backLens
             focusIdx = 0
             sound.tick()
@@ -390,6 +501,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshFlash() {
+        if (cine) { b.flashText.text = if (torch) "LUZ" else "NO"; return }
         b.flashText.text = when (flashMode) {
             ImageCapture.FLASH_MODE_AUTO -> "AUTO"
             ImageCapture.FLASH_MODE_ON -> "SÍ"
@@ -407,7 +519,11 @@ class MainActivity : ComponentActivity() {
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.opt_import -> pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                R.id.opt_rewind -> if (!rewinding) rewind {}
+                R.id.opt_rewind -> if (analog) {
+                    if (anLoaded && anShot > 0) finishRoll() else if (anLoaded) {
+                        anLoaded = false; saveState(); updateCounter(); showLoading()
+                    }
+                } else if (!rewinding) rewind {}
                 else -> {
                     val key = when (item.itemId) {
                         R.id.opt_date -> "date"; R.id.opt_border -> "border"; R.id.opt_leaks -> "leaks"; else -> "sound"
@@ -435,6 +551,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindCamera() {
+        if (cine) { bindCine(); return }
         val p = provider ?: return
         val ratio = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
@@ -483,6 +600,269 @@ class MainActivity : ComponentActivity() {
         applyCameraSettings()
         updatePeaking()
     }
+
+    /** CINE: visor + video, ambos pasando por el procesador de película (OpenGL). */
+    private fun bindCine() {
+        val p = provider ?: return
+        val proc = processor ?: CineProcessor().also { processor = it }
+        proc.stock = stock; proc.format = cineFormat
+        val ratio = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build()
+        val previewBuilder = Preview.Builder().setResolutionSelector(ratio)
+        Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                result.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { liveExposureNs = it }
+                result.get(CaptureResult.SENSOR_SENSITIVITY)?.let { liveIso = it }
+            }
+        })
+        val preview = previewBuilder.build().also { it.setSurfaceProvider(b.preview.surfaceProvider) }
+        val recorder = Recorder.Builder()
+            .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+            .build()
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
+                ResolutionStrategy(Size(320, 240), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        analysis.setAnalyzer(analysisExec) { img -> meterFrame(img) }
+        val selector = if (backLens) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+
+        fun video(fps: Boolean): VideoCapture<Recorder> {
+            val vb = VideoCapture.Builder(recorder)
+            if (fps) vb.setTargetFrameRate(android.util.Range(cineFormat.fps, cineFormat.fps.coerceAtLeast(24)))
+            return vb.build()
+        }
+        fun group(vc: VideoCapture<Recorder>, withMeter: Boolean): UseCaseGroup {
+            val g = UseCaseGroup.Builder().addUseCase(preview).addUseCase(vc).addEffect(CineEffect(proc))
+            if (withMeter) g.addUseCase(analysis)
+            return g.build()
+        }
+        imageCapture = null
+        p.unbindAll()
+        // de lo más completo a lo más sencillo, según lo que aguante el teléfono
+        val attempts = listOf(true to true, false to true, true to false, false to false)
+        for ((fps, meterOn) in attempts) {
+            try {
+                val vc = video(fps)
+                camera = p.bindToLifecycle(this, selector, group(vc, meterOn))
+                videoCapture = vc
+                break
+            } catch (e: Exception) {
+                p.unbindAll()
+                camera = null
+            }
+        }
+        if (camera == null) {
+            Toast.makeText(this, "Este teléfono no pudo abrir el modo CINE.", Toast.LENGTH_LONG).show()
+            return
+        }
+        readCapabilities()
+        refreshMode()
+        applyCameraSettings()
+        updatePeaking()
+        camera?.cameraControl?.enableTorch(torch)
+    }
+
+    private fun setMode(m: String) {
+        val cur = if (cine) "cine" else if (analog) "analog" else "foto"
+        if (m == cur || recording != null || rewinding) return
+        val wasCine = cine
+        analog = m == "analog"
+        cine = m == "cine"
+        if (analog) {
+            if (anLoaded) stock = FilmStock.byId(prefs.getString("an_stock", stock.id))
+            refreshCanisters()
+        }
+        if (cine) {
+            manual = false
+            tab = "FORMATO"
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                audioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            tab = "EV"
+            torch = false
+        }
+        sound.tick()
+        refreshModeRow()
+        refreshFlash()
+        applyLook()
+        updateCounter()
+        refreshThumb()
+        saveState()
+        if (cine != wasCine) bindCamera()
+        if (analog && !anLoaded) showLoading()
+    }
+
+    private fun refreshModeRow() {
+        b.modePhoto.setTextColor(if (!cine && !analog) 0xFFFFB03A.toInt() else 0xFF8A8276.toInt())
+        b.modeAnalog.setTextColor(if (analog) 0xFFFFB03A.toInt() else 0xFF8A8276.toInt())
+        b.leverHolder.visibility = if (analog) View.VISIBLE else View.GONE
+        b.flipBtn.visibility = if (analog) View.GONE else View.VISIBLE
+        lever.locked = anWound
+        lever.invalidate()
+        b.modeCine.setTextColor(if (cine) 0xFFFFB03A.toInt() else 0xFF8A8276.toInt())
+        b.modeBtn.alpha = if (cine) 0.35f else 1f
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun toggleRecording() {
+        val vc = videoCapture ?: return
+        recording?.let { it.stop(); return }
+        val name = "R36_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val cv = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/Rollo36")
+            }
+        }
+        val opts = MediaStoreOutputOptions.Builder(contentResolver, android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+            .setContentValues(cv).build()
+        var pending = vc.output.prepareRecording(this, opts)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            pending = pending.withAudioEnabled()
+        }
+        sound.recStart()
+        b.shutterBtn.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start()
+        recording = pending.start(ContextCompat.getMainExecutor(this)) { ev ->
+            when (ev) {
+                is VideoRecordEvent.Start -> {
+                    overlay.recording = true
+                    b.frameTotal.text = " REC"
+                    b.statusText.text = "● GRABANDO"
+                }
+                is VideoRecordEvent.Status -> {
+                    val sec = ev.recordingStats.recordedDurationNanos / 1_000_000_000L
+                    b.frameCount.text = String.format("%02d:%02d", sec / 60, sec % 60)
+                    led.cineText = String.format("%02d:%02d", sec / 60, sec % 60)
+                    led.refresh()
+                }
+                is VideoRecordEvent.Finalize -> {
+                    recording = null
+                    overlay.recording = false
+                    b.shutterBtn.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+                    sound.recStop()
+                    b.statusText.text = ""
+                    updateCounter()
+                    if (ev.hasError() && ev.error != VideoRecordEvent.Finalize.ERROR_NONE &&
+                        ev.error != VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE) {
+                        Toast.makeText(this, "El rollo se atascó (error ${ev.error}).", Toast.LENGTH_LONG).show()
+                    }
+                    val uri = ev.outputResults.outputUri
+                    if (uri != Uri.EMPTY) {
+                        lastUri = uri; lastMime = "video/*"
+                        Toast.makeText(this, "Película guardada en Movies/Rollo36", Toast.LENGTH_SHORT).show()
+                        lifecycleScope.launch {
+                            val thumb = withContext(Dispatchers.IO) { videoThumb(uri) }
+                            thumb?.let { showDeveloped(it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 100% analógico
+
+    private fun analogWound() {
+        if (anShot >= anTotal) { finishRoll(); return }
+        sound.wind()
+        anWound = true
+        lever.locked = true
+        lever.invalidate()
+        updateCounter()
+        saveState()
+    }
+
+    private fun showLoading() {
+        if (loadingView != null) return
+        val lv = LoadingView(this, stock, sound)
+        lv.onCancel = {
+            content.removeView(lv); loadingView = null
+            setMode("foto")
+        }
+        lv.onLoaded = { total ->
+            stock = lv.stock
+            applyLook(); refreshCanisters()
+            anTotal = total; anShot = 0; anWound = true; anLoaded = true
+            anRoll = System.currentTimeMillis().toString()
+            prefs.edit().putString("an_stock", stock.id).apply()
+            saveState()
+            lv.animate().alpha(0f).setDuration(350).withEndAction { content.removeView(lv); loadingView = null }.start()
+            lever.locked = true
+            refreshModeRow(); updateCounter(); refreshThumb()
+        }
+        loadingView = lv
+        content.addView(lv, FrameLayout.LayoutParams(-1, -1))
+        lv.alpha = 0f
+        lv.animate().alpha(1f).setDuration(250).start()
+    }
+
+    /** Rebobina el rollo terminado y lo lleva al cuarto oscuro. */
+    private fun finishRoll() {
+        if (rewinding || !anLoaded) return
+        rewinding = true
+        sound.rewindSound()
+        b.statusText.text = "REBOBINANDO"
+        ValueAnimator.ofInt(anShot, 0).apply {
+            duration = 1500
+            addUpdateListener { b.frameCount.text = String.format("%02d", it.animatedValue as Int) }
+            doOnEndCompat {
+                rewinding = false
+                b.statusText.text = "AL LABORATORIO…"
+                openDarkroom()
+            }
+            start()
+        }
+    }
+
+    private fun openDarkroom() {
+        val dir = rollDir()
+        lifecycleScope.launch {
+            // espera a que terminen de revelarse las últimas fotos
+            labMutex.withLock { }
+            val files = withContext(Dispatchers.IO) {
+                val fs = (dir.listFiles { f -> f.extension == "jpg" } ?: emptyArray()).sortedBy { it.name }
+                fs.forEachIndexed { i, f -> FilmProcessor.saveFile(this@MainActivity, f, "R36_${anRoll}_${String.format("%02d", i + 1)}.jpg") }
+                fs
+            }
+            b.statusText.text = ""
+            anLoaded = false; anShot = 0; anWound = false
+            saveState(); updateCounter()
+            if (files.isEmpty()) { showLoading(); return@launch }
+            val dv = DarkroomView(this@MainActivity, files, stock.bw, sound)
+            dv.onDone = {
+                content.removeView(dv); darkroomView = null
+                dir.deleteRecursively()
+                showLoading()
+            }
+            darkroomView = dv
+            content.addView(dv, FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
+    private fun refreshThumb() {
+        if (!analog) return
+        // en analógico no se ve nada: solo la ventanita de la tapa con el carrete
+        val bm = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bm)
+        c.drawColor(0xFF15110E.toInt())
+        if (anLoaded) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = stock.canister }
+            c.drawRect(30f, 20f, 90f, 100f, p)
+            p.color = stock.label; p.textSize = 22f; p.textAlign = Paint.Align.CENTER; p.typeface = mono(true)
+            c.drawText(stock.iso.toString(), 60f, 68f, p)
+        }
+        b.thumb.colorFilter = null
+        b.thumb.setImageBitmap(bm)
+    }
+
+    private fun videoThumb(uri: Uri): Bitmap? = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(uri, Size(320, 320), null)
+        else android.media.MediaMetadataRetriever().run {
+            setDataSource(this@MainActivity, uri); val f = getFrameAtTime(0); release(); f
+        }
+    }.getOrNull()
 
     private fun readCapabilities() {
         val cam = camera ?: return
@@ -559,7 +939,11 @@ class MainActivity : ComponentActivity() {
     private fun refreshMode() {
         b.modeBtn.text = if (manual) "M" else "A"
         b.flashBtn.alpha = if (manual) 0.35f else 1f
-        val tabsList = if (manual) listOf("ISO", "VEL", "FOCO", "BLANCO") else listOf("EV", "FOCO", "BLANCO")
+        val tabsList = when {
+            cine -> listOf("FORMATO", "EV", "FOCO", "BLANCO")
+            manual -> listOf("ISO", "VEL", "FOCO", "BLANCO")
+            else -> listOf("EV", "FOCO", "BLANCO")
+        }
         if (tab !in tabsList) tab = tabsList[0]
         b.tabs.removeAllViews()
         val d = resources.displayMetrics.density
@@ -582,6 +966,7 @@ class MainActivity : ComponentActivity() {
             b.tabs.addView(tv, LinearLayout.LayoutParams(-2, -1))
         }
         when (tab) {
+            "FORMATO" -> { dial.labels = CineFormat.entries.map { it.label.replace("35MM ANAMÓRFICO", "ANAMÓRF.") }; dial.setIndex(cineFormat.ordinal) }
             "ISO" -> { dial.labels = isoValues.map { it.toString() }; dial.setIndex(isoIdx) }
             "VEL" -> { dial.labels = shutterValues.map { it.first }; dial.setIndex(shIdx) }
             "EV" -> { dial.labels = evLabels(); dial.setIndex(evIdx - evRange.first) }
@@ -593,6 +978,11 @@ class MainActivity : ComponentActivity() {
 
     private fun onDialChanged(i: Int) {
         when (tab) {
+            "FORMATO" -> {
+                cineFormat = CineFormat.entries[i]
+                processor?.format = cineFormat
+                updateCounter(); saveState()
+            }
             "ISO" -> isoIdx = i
             "VEL" -> shIdx = i
             "EV" -> evIdx = i + evRange.first
@@ -733,6 +1123,10 @@ class MainActivity : ComponentActivity() {
         led.manual = manual
         led.mf = if (focusIdx > 0) focusValues.getOrNull(focusIdx)?.first else null
         led.frames = 37 - frame
+        if (cine) {
+            led.shutter = "${cineFormat.fps}F"
+            if (recording == null) led.cineText = cineFormat.label.substringBefore(" ")
+        } else led.cineText = null
         led.flash = !manual && flashMode != ImageCapture.FLASH_MODE_OFF
         led.refresh()
     }
@@ -742,7 +1136,7 @@ class MainActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         // bajar volumen = disparador; subir volumen sigue subiendo el sonido
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (event?.repeatCount == 0) shoot()
+            if (event?.repeatCount == 0) { if (cine) toggleRecording() else shoot() }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -751,7 +1145,18 @@ class MainActivity : ComponentActivity() {
     private fun shoot() {
         val ic = imageCapture ?: return
         if (busyShutter || rewinding) return
-        if (frame > 36) { rewind {}; return }
+        if (analog) {
+            if (!anLoaded) { showLoading(); return }
+            if (!anWound) {
+                // disparador trabado: hay que avanzar la película
+                sound.tick()
+                b.shutterBtn.animate().translationX(12f).setDuration(40).withEndAction {
+                    b.shutterBtn.animate().translationX(-10f).setDuration(50).withEndAction { b.shutterBtn.animate().translationX(0f).setDuration(40).start() }.start()
+                }.start()
+                Toast.makeText(this, if (anShot >= anTotal) "Se acabó el rollo: sube la palanca o rebobina." else "Avanza la película con la palanca →", Toast.LENGTH_SHORT).show()
+                return
+            }
+        } else if (frame > 36) { rewind {}; return }
         busyShutter = true
         val exposureSec = if (manual && shutterValues.isNotEmpty()) shutterValues[shIdx].second / 1e9 else liveExposureNs / 1e9
         sound.shutter(exposureSec)
@@ -771,6 +1176,16 @@ class MainActivity : ComponentActivity() {
                 val buf = image.planes[0].buffer
                 val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
                 image.close()
+                if (analog) {
+                    anShot++
+                    anWound = false
+                    lever.locked = false; lever.invalidate()
+                    busyShutter = false
+                    updateCounter(); saveState()
+                    val target = java.io.File(rollDir(), String.format("%02d.jpg", anShot))
+                    develop(shotStock, anShot, target) { FilmProcessor.decode(bytes, rot, mirror) }
+                    return
+                }
                 advanceFrame()
                 develop(shotStock, shotFrame) { FilmProcessor.decode(bytes, rot, mirror) }
             }
@@ -830,12 +1245,13 @@ class MainActivity : ComponentActivity() {
 
     private fun updateStatus() {
         if (rewinding) return
+        if (analog) { b.statusText.text = ""; return }
         b.statusText.text = if (pending > 0) "● REVELANDO" + (if (pending > 1) " ($pending)" else "") else ""
     }
 
     // ------------------------------------------------------------------ laboratorio
 
-    private fun develop(s: FilmStock, shotFrame: Int, source: () -> Bitmap) {
+    private fun develop(s: FilmStock, shotFrame: Int, toFile: java.io.File? = null, source: () -> Bitmap) {
         pending++
         updateStatus()
         val opt = FilmProcessor.Options(
@@ -851,19 +1267,26 @@ class MainActivity : ComponentActivity() {
                     runCatching {
                         val src = source()
                         val out = FilmProcessor.develop(this@MainActivity, src, s, opt)
+                        if (toFile != null) {
+                            // modo analógico: la foto queda "en el rollo", sin verla
+                            toFile.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                            out.recycle()
+                            return@runCatching null to null
+                        }
                         val uri = FilmProcessor.save(this@MainActivity, out)
                         val longEdge = max(out.width, out.height)
                         val k = 300f / longEdge
                         val thumb = Bitmap.createScaledBitmap(out, (out.width * k).toInt().coerceAtLeast(1), (out.height * k).toInt().coerceAtLeast(1), true)
                         out.recycle()
-                        uri to thumb
+                        uri to (thumb as Bitmap?)
                     }
                 }
             }
             pending--
             updateStatus()
             result.onSuccess { (uri, thumb) ->
-                lastUri = uri
+                if (thumb == null) return@onSuccess
+                lastUri = uri; lastMime = "image/*"
                 showDeveloped(thumb)
             }.onFailure {
                 Toast.makeText(this@MainActivity, "Se veló la foto: ${it.message}", Toast.LENGTH_LONG).show()
@@ -900,6 +1323,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         analysisExec.shutdown()
+        processor?.release()
         sound.release()
     }
 }

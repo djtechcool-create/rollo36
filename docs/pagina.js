@@ -8,8 +8,15 @@ const CARRETES = [
   { id: "cruzado200", nombre: "CRUZADO", iso: 200, tipo: "Proceso cruzado", color: "#6E3A73", nota: "Diapositiva revelada como negativo: amarillos, cian y contraste brutal." },
   { id: "caducado400", nombre: "CADUCADO", iso: 400, tipo: "Vencido 2004", color: "#7A5836", nota: "Un carrete olvidado en un cajón. Colores corridos y fugas de luz." },
   { id: "instant", nombre: "INSTANTÁNEA", iso: 640, tipo: "Instantánea", color: "#F1EDE4", nota: "Marco blanco, negros azulados, luces cremosas." },
+  { id: "sol160", nombre: "SOL", iso: 160, tipo: "Color negativo", color: "#E37B2C", nota: "Natural y fino. Tonos de piel honestos, verdes suaves." },
+  { id: "dia50d", nombre: "ÁMBAR", iso: 50, tipo: "Cine diurno 50D", color: "#B8862E", nota: "Película de cine para luz de día. Grano finísimo, colores limpios y profundos." },
+  { id: "noche500t", nombre: "NOCHE", iso: 500, tipo: "Cine tungsteno 500T", color: "#1F3A44", nota: "Para la noche de la ciudad: neones, faroles y sombras verdosas." },
+  { id: "lomo100", nombre: "LOMO", iso: 100, tipo: "Juguete plástico", color: "#C8362B", nota: "Cámara de plástico: colores reventados, viñeta oscura y fugas de luz." },
   { id: "plata400", nombre: "PLATA", iso: 400, tipo: "Blanco y negro", color: "#DCDCD6", nota: "Blanco y negro clásico de reportaje. Grano visible, grises ricos." },
   { id: "noir3200", nombre: "NOIR", iso: 3200, tipo: "B/N forzado", color: "#141414", nota: "Forzado a 3200. Negros que se comen todo, grano grueso." },
+  { id: "sepia100", nombre: "SEPIA", iso: 100, tipo: "B/N virado", color: "#8A5A33", nota: "Blanco y negro virado al sepia, como las fotos del álbum de los abuelos." },
+  { id: "infrarrojo", nombre: "INFRARROJO", iso: 400, tipo: "B/N infrarrojo", color: "#3A1D1D", nota: "Hojas blancas como nieve, cielos negros. Un mundo que el ojo no ve." },
+  { id: "ciano", nombre: "CIANOTIPO", iso: 25, tipo: "Impresión al sol", color: "#1F4E8C", nota: "Copia azul de hierro, como los planos antiguos." },
 ];
 
 // --- Enlaces: en GitHub Pages (usuario.github.io/repo) se arma solo el enlace al código
@@ -25,7 +32,7 @@ const CARRETES = [
 // --- Tira de negativo (se duplica para que el avance sea continuo)
 (function tira() {
   const pista = document.getElementById("pista");
-  const orden = ["oro200", "cine800t", "plata400", "diapo100", "instant", "verde400", "noir3200", "retrato400", "cruzado200", "caducado400"];
+  const orden = CARRETES.map((c) => c.id);
   const html = (n0) => orden.map((id, i) => {
     const c = CARRETES.find((x) => x.id === id);
     const n = n0 + i;
@@ -63,7 +70,7 @@ const CARRETES = [
     const b = document.createElement("button");
     b.className = "contacto";
     b.type = "button";
-    if (c.id === "caducado400") b.classList.add("marcado");
+    if (c.id === "noche500t") b.classList.add("marcado");
     b.innerHTML = `<span class="borde arriba">▸${i * 2 + 1}&nbsp;&nbsp;${c.nombre} ${c.iso}</span>
       <img src="img/${c.id}.jpg" alt="${c.nombre} ${c.iso}" loading="lazy" width="600" height="400">
       <span class="borde abajo">${i * 2 + 1}A&nbsp;&nbsp;&nbsp;${c.tipo.toUpperCase()}</span>`;

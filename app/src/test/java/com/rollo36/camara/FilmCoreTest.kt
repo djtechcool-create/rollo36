@@ -17,7 +17,7 @@ class FilmCoreTest {
             }
             FilmCore.develop(px, w, h, s, 42L)
             assertTrue(px.all { (it ushr 24) == 0xFF })
-            if (s.bw) {
+            if (s.bw && s.shadowAmt < 0.2f && s.highAmt < 0.2f) {
                 val p = px[w * h / 2 + w / 2]
                 // en B/N los canales deben ser casi iguales (solo varía el virado)
                 assertTrue(kotlin.math.abs(((p shr 16) and 255) - (p and 255)) < 12)

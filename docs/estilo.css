@@ -101,14 +101,15 @@ h1 { margin: 0; line-height: .82; font-weight: 400; }
   position: relative;
   box-shadow: 0 14px 28px -14px rgba(0,0,0,.6);
 }
-.tira::before, .tira::after {
-  content: ""; position: absolute; left: 0; right: 0; height: 14px;
-  background: radial-gradient(ellipse 7px 6px at 50% 50%, #e9dfca 98%, transparent 100%) 0 0 / 28px 14px repeat-x;
-  background: repeating-linear-gradient(90deg, transparent 0 9px, #e6dcc6 9px 22px, transparent 22px 28px);
-  border-radius: 2px;
+/* las perforaciones van pintadas en la pista, así avanzan junto con los cuadros */
+.tira-pista {
+  display: flex; gap: 14px; width: max-content; animation: avanza 70s linear infinite;
+  padding: var(--perf) 0; margin: calc(-1 * var(--perf)) 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 9px, #e6dcc6 9px 22px, transparent 22px 28px) 0 10px / 100% 14px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 9px, #e6dcc6 9px 22px, transparent 22px 28px) 0 calc(100% - 10px) / 100% 14px no-repeat,
+    #16110e;
 }
-.tira::before { top: 10px; } .tira::after { bottom: 10px; }
-.tira-pista { display: flex; gap: 14px; width: max-content; animation: avanza 70s linear infinite; }
 .cuadro { position: relative; flex: none; }
 .cuadro img { display: block; height: clamp(150px, 22vw, 250px); width: auto; max-width: none; aspect-ratio: 3/2; object-fit: cover; }
 .cuadro small {
@@ -201,4 +202,19 @@ td:nth-child(2) { font-weight: 700; color: var(--rojo); }
   .instalar-grid { grid-template-columns: 1fr; gap: 2rem; }
   .hide-sm { display: none; }
   .sello { width: 84px; left: auto; right: 64px; top: -52px; }
+}
+
+/* ---------- modos */
+.modos { border-top: 2px solid var(--tinta); }
+.modos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
+.modo h3 { font: 400 26px/1.1 "Anton", Impact, sans-serif; text-transform: uppercase; margin: 0 0 .5rem; }
+.modo h3 small { display: block; font: italic 15px "Libre Caslon Text", Georgia, serif; text-transform: none; color: var(--rojo); margin-top: .2rem; }
+.modo p { margin: 0 0 .8rem; }
+.formatos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 2.2rem; }
+.formatos figure { margin: 0; }
+.formatos img { display: block; width: 100%; height: auto; background: #000; }
+.formatos figcaption { font: 700 11px "Courier Prime", monospace; letter-spacing: .14em; margin-top: .4rem; text-align: center; }
+@media (max-width: 860px) {
+  .modos-grid { grid-template-columns: 1fr; }
+  .formatos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

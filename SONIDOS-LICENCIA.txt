@@ -1,0 +1,11 @@
+Los sonidos de app/src/main/res/raw provienen del Android Open Source Project
+(frameworks/base/data/sounds/effects/ogg):
+
+  obturador.ogg  <- camera_click.ogg
+  trinquete.ogg  <- KeypressStandard.ogg
+  tope.ogg       <- Lock.ogg
+  clic.ogg       <- KeypressReturn.ogg
+
+Copyright (C) The Android Open Source Project
+Licensed under the Apache License, Version 2.0
+http://www.apache.org/licenses/LICENSE-2.0

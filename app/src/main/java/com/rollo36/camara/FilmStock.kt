@@ -159,6 +159,73 @@ data class FilmStock(
                 border = Border.INSTANT
             ),
             FilmStock(
+                "sol160", "SOL", 160, "COLOR NEGATIVO",
+                "Natural y fino. Tonos de piel honestos, verdes suaves.",
+                c("#E37B2C"), c("#FFF4E0"),
+                saturation = 0.95f, contrast = 0.15f, fade = 0.04f, whitePoint = 0.97f, temp = 0.08f, tint = 0.02f,
+                shadowTint = t(0.47f, 0.49f, 0.53f), shadowAmt = 0.2f,
+                highTint = t(0.57f, 0.53f, 0.48f), highAmt = 0.18f,
+                grain = 0.22f, halation = 0.08f, vignette = 0.22f
+            ),
+            FilmStock(
+                "dia50d", "ÁMBAR", 50, "CINE DIURNO 50D",
+                "Película de cine para luz de día. Grano finísimo, colores limpios y profundos.",
+                c("#B8862E"), c("#1E1A16"),
+                saturation = 1.08f, contrast = 0.28f, fade = 0.025f, temp = 0.12f,
+                gamma = t(0.98f, 1f, 1.03f),
+                shadowTint = t(0.42f, 0.50f, 0.55f), shadowAmt = 0.25f,
+                highTint = t(0.60f, 0.54f, 0.44f), highAmt = 0.2f,
+                grain = 0.12f, halation = 0.3f, bloom = 0.06f, vignette = 0.2f
+            ),
+            FilmStock(
+                "noche500t", "NOCHE", 500, "CINE TUNGSTENO 500T",
+                "Para la noche de la ciudad: neones, faroles y sombras verdosas.",
+                c("#1F3A44"), c("#7FE0D0"),
+                saturation = 1.05f, contrast = 0.35f, fade = 0.05f, temp = -0.5f, tint = -0.15f,
+                gamma = t(1.03f, 0.98f, 0.97f),
+                shadowTint = t(0.22f, 0.62f, 0.58f), shadowAmt = 0.75f,
+                highTint = t(0.68f, 0.52f, 0.38f), highAmt = 0.3f,
+                grain = 0.45f, grainSize = 1.2f, halation = 0.7f, bloom = 0.25f, vignette = 0.35f
+            ),
+            FilmStock(
+                "lomo100", "LOMO", 100, "JUGUETE PLÁSTICO",
+                "Cámara de plástico: colores reventados, viñeta oscura y fugas de luz.",
+                c("#C8362B"), c("#F2E64A"),
+                saturation = 1.45f, contrast = 0.65f, fade = 0.02f, temp = 0.15f, tint = 0.05f,
+                gamma = t(0.95f, 0.97f, 1.08f),
+                shadowTint = t(0.40f, 0.40f, 0.62f), shadowAmt = 0.35f,
+                highTint = t(0.64f, 0.60f, 0.40f), highAmt = 0.25f,
+                grain = 0.35f, halation = 0.2f, vignette = 0.85f, leakChance = 0.6f
+            ),
+            FilmStock(
+                "sepia100", "SEPIA", 100, "B/N VIRADO",
+                "Blanco y negro virado al sepia, como las fotos del álbum de los abuelos.",
+                c("#8A5A33"), c("#F3E2C4"),
+                bw = true, bwMix = floatArrayOf(0.32f, 0.55f, 0.13f),
+                contrast = 0.25f, fade = 0.07f, whitePoint = 0.93f,
+                shadowTint = t(0.78f, 0.52f, 0.26f), shadowAmt = 0.75f,
+                highTint = t(0.74f, 0.60f, 0.36f), highAmt = 0.7f,
+                grain = 0.4f, grainSize = 1.2f, bloom = 0.08f, vignette = 0.5f
+            ),
+            FilmStock(
+                "infrarrojo", "INFRARROJO", 400, "B/N INFRARROJO",
+                "Hojas blancas como nieve, cielos negros. Un mundo que el ojo no ve.",
+                c("#3A1D1D"), c("#FF6B57"),
+                bw = true, bwMix = floatArrayOf(0.45f, 1.05f, -0.5f),
+                contrast = 0.6f, fade = 0.02f,
+                grain = 0.6f, grainSize = 1.4f, bloom = 0.35f, vignette = 0.4f
+            ),
+            FilmStock(
+                "ciano", "CIANOTIPO", 25, "IMPRESIÓN AL SOL",
+                "Copia azul de hierro, como los planos antiguos.",
+                c("#1F4E8C"), c("#E8F0FA"),
+                bw = true, bwMix = floatArrayOf(0.30f, 0.59f, 0.11f),
+                contrast = 0.35f, fade = 0.1f, whitePoint = 0.95f,
+                shadowTint = t(0.0f, 0.25f, 1.0f), shadowAmt = 1.6f,
+                highTint = t(0.28f, 0.46f, 0.85f), highAmt = 1.1f,
+                grain = 0.25f, vignette = 0.45f
+            ),
+            FilmStock(
                 "plata400", "PLATA", 400, "BLANCO Y NEGRO",
                 "Blanco y negro clásico de reportaje. Grano visible, grises ricos.",
                 c("#DCDCD6"), c("#151515"),

@@ -227,6 +227,10 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
     }
     var manualFocus: String? = null
         set(v) { field = v; invalidate() }
+    var cine = false
+    var recording = false
+    private val recP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 40, 30) }
+    private val recT = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(240, 235, 225); textSize = ctx.dp(12f); typeface = ctx.mono(true) }
 
     fun setPeaking(b: Bitmap?, rotation: Int, mirror: Boolean) {
         peakBmp = b; peakRot = rotation; peakMirror = mirror
@@ -325,7 +329,15 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
         }
         c.drawRect(0f, 0f, w, h, vigP)
 
-        drawFocusingScreen(c, w, h)
+        if (cine) {
+            // visor de cámara de cine: cruz central y piloto rojo de grabación
+            val cx = w / 2; val cy = h / 2; val k = w * 0.03f
+            c.drawLine(cx - k, cy, cx + k, cy, screenP); c.drawLine(cx, cy - k, cx, cy + k, screenP)
+            if (recording && (now / 500) % 2 == 0L) {
+                c.drawCircle(w * 0.07f, w * 0.07f, w * 0.018f, recP)
+                c.drawText("REC", w * 0.07f + w * 0.035f, w * 0.07f + recT.textSize * 0.36f, recT)
+            }
+        } else drawFocusingScreen(c, w, h)
 
         focusAt?.let { (fx, fy) ->
             if (now < focusUntil) {
@@ -414,6 +426,7 @@ class CanisterView(ctx: Context, val stock: FilmStock) : View(ctx) {
 class LedBarView(ctx: Context) : View(ctx) {
     var shutter = "125"; var aperture = "1.8"; var iso = "400"
     var manual = false; var mf: String? = null; var frames = 36; var flash = false
+    var cineText: String? = null
     private var ev = 0f
     private var shownEv = 0f
     private val green = Color.rgb(120, 255, 106)
@@ -471,7 +484,7 @@ class LedBarView(ctx: Context) : View(ctx) {
         mf?.let { c.drawText("MF", x, base - d * 5, small) }
 
         // a la derecha: rayo de flash (ámbar) y fotos restantes, como el contador del visor
-        val fr = frames.coerceAtLeast(0).toString()
+        val fr = cineText ?: frames.coerceAtLeast(0).toString()
         val fw = txt.measureText(fr)
         c.drawText(fr, w - fw - d * 8, base, txt)
         if (flash) c.drawText("ϟ", w - fw - d * 24, base, amber)

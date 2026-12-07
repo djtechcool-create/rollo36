@@ -190,10 +190,68 @@
             android:paddingEnd="10dp" />
     </HorizontalScrollView>
 
+    <!-- FOTO / CINE -->
+    <LinearLayout
+        android:id="@+id/modeRow"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/modePhoto"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:fontFamily="@font/courier_prime_bold"
+            android:gravity="center"
+            android:letterSpacing="0.2"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="FOTO"
+            android:textColor="@color/amber"
+            android:textSize="12sp" />
+
+        <View
+            android:layout_width="5dp"
+            android:layout_height="5dp"
+            android:background="@color/chrome" />
+
+        <TextView
+            android:id="@+id/modeAnalog"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:fontFamily="@font/courier_prime_bold"
+            android:gravity="center"
+            android:letterSpacing="0.2"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="100% ANALÓGICO"
+            android:textColor="#8A8276"
+            android:textSize="12sp" />
+
+        <View
+            android:layout_width="5dp"
+            android:layout_height="5dp"
+            android:background="@color/chrome" />
+
+        <TextView
+            android:id="@+id/modeCine"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:fontFamily="@font/courier_prime_bold"
+            android:gravity="center"
+            android:letterSpacing="0.2"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="CINE"
+            android:textColor="#8A8276"
+            android:textSize="12sp" />
+    </LinearLayout>
+
     <!-- Fila de disparo -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="104dp"
+        android:layout_height="96dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
@@ -293,5 +351,11 @@
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_flip" />
         </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/leverHolder"
+            android:layout_width="124dp"
+            android:layout_height="92dp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
