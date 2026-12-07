@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var torch = false
-    private var lastMime = "image/*"
+    private var lastMime = "image/jpeg"
 
     // ---- modo 100% analógico
     private var analog = false
@@ -480,11 +480,7 @@ class MainActivity : ComponentActivity() {
                 say("Como en una cámara de verdad: verás las fotos cuando reveles el rollo ($anShot/$anTotal).", true)
                 return@setOnClickListener
             }
-            lastUri?.let { uri ->
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, lastMime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                }
-            }
+            lastUri?.let { openInGallery(it) }
         }
         b.modeBtn.setOnClickListener {
             if (cine) {
@@ -854,7 +850,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val uri = ev.outputResults.outputUri
                     if (uri != Uri.EMPTY) {
-                        lastUri = uri; lastMime = "video/*"
+                        rememberLast(uri, "video/mp4")
                         say("Película guardada en Movies/Rollo36")
                         lifecycleScope.launch {
                             val thumb = withContext(Dispatchers.IO) { videoThumb(uri) }
@@ -947,7 +943,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshThumb() {
-        if (!analog) return
+        if (!analog) { b.thumb.colorFilter = null; b.thumb.setImageDrawable(null); restoreLastShot(); return }
         // en analógico no se ve nada: solo la ventanita de la tapa con el carrete
         val bm = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bm)
@@ -960,6 +956,59 @@ class MainActivity : ComponentActivity() {
         }
         b.thumb.colorFilter = null
         b.thumb.setImageBitmap(bm)
+    }
+
+    /**
+     * Abre la última foto o película. Con el tipo exacto (image/jpeg, video/mp4) Android recuerda
+     * la app elegida con "Siempre"; si aún no hay una predeterminada, va directo a la galería del teléfono.
+     */
+    private fun openInGallery(uri: Uri) {
+        val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+            ?: if (lastMime.startsWith("video")) "video/mp4" else "image/jpeg"
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val pm = packageManager
+        val def = runCatching { pm.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull()
+        val hasDefault = def?.activityInfo?.packageName.let { it != null && it != "android" && !it.contains("resolver", true) && it != "com.android.intentresolver" }
+        if (!hasDefault) {
+            // la galería del sistema (Fotos, Galería de Samsung, Xiaomi…)
+            val gallery = runCatching {
+                pm.resolveActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY), 0)?.activityInfo?.packageName
+            }.getOrNull()
+            if (gallery != null && gallery != "android") {
+                val direct = Intent(view).setPackage(gallery)
+                if (runCatching { pm.queryIntentActivities(direct, 0).isNotEmpty() }.getOrDefault(false)) {
+                    if (runCatching { startActivity(direct) }.isSuccess) return
+                }
+            }
+        }
+        runCatching { startActivity(view) }.onFailure { say("No hay una app para abrir la foto.") }
+    }
+
+    /** Al volver a abrir la app, la miniatura muestra la última foto revelada. */
+    private fun restoreLastShot() {
+        val u = prefs.getString("last_uri", null) ?: return
+        lastMime = prefs.getString("last_mime", "image/jpeg") ?: "image/jpeg"
+        val uri = Uri.parse(u)
+        lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(uri, Size(320, 320), null)
+                    else if (lastMime.startsWith("video")) videoThumb(uri)
+                    else contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
+                    }
+                }.getOrNull()
+            }
+            if (bmp != null) {
+                lastUri = uri
+                if (!analog) b.thumb.setImageBitmap(bmp)
+            } else prefs.edit().remove("last_uri").apply()  // la borraron de la galería
+        }
+    }
+
+    private fun rememberLast(uri: Uri, mime: String) {
+        lastUri = uri; lastMime = mime
+        prefs.edit().putString("last_uri", uri.toString()).putString("last_mime", mime).apply()
     }
 
     private fun videoThumb(uri: Uri): Bitmap? = runCatching {
@@ -1490,7 +1539,7 @@ class MainActivity : ComponentActivity() {
             updateStatus()
             result.onSuccess { (uri, thumb) ->
                 if (thumb == null) return@onSuccess
-                lastUri = uri; lastMime = "image/*"
+                if (uri != null) rememberLast(uri, "image/jpeg")
                 showDeveloped(thumb)
             }.onFailure {
                 say("Se veló la foto: ${it.message}", true)
