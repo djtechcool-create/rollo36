@@ -713,6 +713,7 @@ class MainActivity : ComponentActivity() {
         b.modePhoto.setTextColor(if (!cine && !analog) 0xFFFFB03A.toInt() else 0xFF8A8276.toInt())
         b.modeAnalog.setTextColor(if (analog) 0xFFFFB03A.toInt() else 0xFF8A8276.toInt())
         b.leverHolder.visibility = if (analog) View.VISIBLE else View.GONE
+        b.stockScroll.visibility = if (analog) View.GONE else View.VISIBLE
         b.flipBtn.visibility = if (analog) View.GONE else View.VISIBLE
         lever.locked = anWound
         lever.invalidate()
@@ -1151,6 +1152,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         // bajar volumen = disparador; subir volumen sigue subiendo el sonido
+        // subir volumen = palanca de avance en el modo 100% analógico
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && analog && anLoaded && loadingView == null && darkroomView == null) {
+            if (event?.repeatCount == 0) lever.autoWind()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             if (event?.repeatCount == 0) { if (cine) toggleRecording() else shoot() }
             return true
@@ -1169,7 +1175,7 @@ class MainActivity : ComponentActivity() {
                 b.shutterBtn.animate().translationX(12f).setDuration(40).withEndAction {
                     b.shutterBtn.animate().translationX(-10f).setDuration(50).withEndAction { b.shutterBtn.animate().translationX(0f).setDuration(40).start() }.start()
                 }.start()
-                Toast.makeText(this, if (anShot >= anTotal) "Se acabó el rollo: sube la palanca o rebobina." else "Avanza la película con la palanca →", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (anShot >= anTotal) "Se acabó el rollo: desliza la palanca para rebobinar." else "Avanza la película: desliza la palanca o pulsa subir volumen", Toast.LENGTH_SHORT).show()
                 return
             }
         } else if (frame > 36) { rewind {}; return }

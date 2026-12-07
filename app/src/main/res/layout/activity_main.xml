@@ -190,6 +190,16 @@
             android:paddingEnd="10dp" />
     </HorizontalScrollView>
 
+    <!-- Palanca de avance (solo en 100% analógico, ocupa el sitio de las latas) -->
+    <FrameLayout
+        android:id="@+id/leverHolder"
+        android:layout_width="match_parent"
+        android:layout_height="84dp"
+        android:layout_marginTop="6dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone" />
+
     <!-- FOTO / CINE -->
     <LinearLayout
         android:id="@+id/modeRow"
@@ -352,10 +362,5 @@
                 android:src="@drawable/ic_flip" />
         </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/leverHolder"
-            android:layout_width="124dp"
-            android:layout_height="92dp"
-            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

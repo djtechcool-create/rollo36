@@ -36,142 +36,159 @@ import kotlin.math.sin
 private fun Context.px(v: Float) = v * resources.displayMetrics.density
 
 /**
- * Palanca de avance: se empuja deslizando el pulgar; cada diente del trinquete vibra.
- * Si la película ya está avanzada, la palanca está trabada.
+ * Palanca de avance a lo ancho de la pantalla: se arrastra la palanca deslizando el pulgar
+ * en horizontal por cualquier parte de la franja (no hace falta acertar a la palanca).
+ * También avanza sola con el botón de subir volumen. Si la película ya está avanzada, está trabada.
  */
 class LeverView(ctx: Context) : View(ctx) {
     var locked = false
+        set(v) { field = v; invalidate() }
     var onStep: (() -> Unit)? = null
     var onWound: (() -> Unit)? = null
     var onLockedTry: (() -> Unit)? = null
 
-    private val maxA = 130f
-    private var angle = 0f
+    private var p = 0f              // 0 reposo .. 1 tope
     private var lastStep = 0
     private var dragging = false
-    private var startAngle = 0f
-    private var springAnim: ValueAnimator? = null
-
-    private val chrome = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val arm = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val tip = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(150, 142, 128); textSize = ctx.px(9f); typeface = ctx.mono(true); textAlign = Paint.Align.CENTER
-    }
-    private val ready = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58) }
+    private var downX = 0f
+    private var startP = 0f
+    private var anim: ValueAnimator? = null
+    private var vt: android.view.VelocityTracker? = null
+    private var phase = 0f
     private val d = ctx.px(1f)
 
-    private fun pivotX() = width * 0.74f
-    private fun pivotY() = height * 0.34f
-    private fun touchAngle(x: Float, y: Float) = Math.toDegrees(atan2((y - pivotY()).toDouble(), (x - pivotX()).toDouble())).toFloat()
+    private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val slot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 12, 10) }
+    private val teeth = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 64, 56); strokeWidth = ctx.px(1.2f) }
+    private val arm = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val knob = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chrome = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = ctx.px(11f); typeface = ctx.mono(true); textAlign = Paint.Align.CENTER
+    }
+    private val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58); style = Paint.Style.STROKE; strokeWidth = ctx.px(2.2f); strokeCap = Paint.Cap.ROUND }
 
-    private var downX = 0f
-    private var downY = 0f
-    private var vt: android.view.VelocityTracker? = null
+    private fun travel() = width * 0.5f
 
-    /**
-     * Gesto cómodo: basta deslizar el pulgar en cualquier dirección (como empujar la palanca).
-     * La distancia recorrida mueve la palanca; al pasar el 75 % o con un gesto rápido termina sola.
-     */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val travel = width * 0.5f
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                springAnim?.cancel()
+                anim?.cancel()
                 dragging = true
-                downX = e.x; downY = e.y
-                startAngle = angle
+                downX = e.x; startP = p
                 vt?.recycle(); vt = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
                 parent.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 vt?.addMovement(e)
-                val dist = max(kotlin.math.abs(e.x - downX), kotlin.math.abs(e.y - downY))
-                val limit = if (locked) 10f else maxA
-                angle = (startAngle + dist / travel * maxA).coerceIn(0f, limit)
-                val step = (angle / 14f).toInt()
+                val dist = kotlin.math.abs(e.x - downX)
+                p = (startP + dist / travel()).coerceIn(0f, if (locked) 0.05f else 1f)
+                val step = (p * 10).toInt()
                 if (step != lastStep && !locked) { if (step > lastStep) onStep?.invoke(); lastStep = step }
-                if (!locked && angle >= maxA * 0.75f) finishStroke()
+                if (!locked && p >= 0.85f) finish()
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) return true
-                vt?.addMovement(e)
-                vt?.computeCurrentVelocity(1000)
-                val speed = kotlin.math.hypot(vt?.xVelocity ?: 0f, vt?.yVelocity ?: 0f)
+                dragging = false
+                vt?.addMovement(e); vt?.computeCurrentVelocity(1000)
+                val speed = kotlin.math.abs(vt?.xVelocity ?: 0f)
                 vt?.recycle(); vt = null
-                if (locked) {
-                    if (angle > 2f || e.actionMasked == MotionEvent.ACTION_UP) onLockedTry?.invoke()
-                    dragging = false; springBack()
-                } else if (e.actionMasked == MotionEvent.ACTION_UP && (angle > maxA * 0.2f && speed > context.px(500f))) {
-                    finishStroke()
-                } else {
-                    dragging = false; springBack()
+                when {
+                    locked -> { if (e.actionMasked == MotionEvent.ACTION_UP) onLockedTry?.invoke(); springBack() }
+                    e.actionMasked == MotionEvent.ACTION_UP && p > 0.12f && speed > context.px(450f) -> finish()
+                    else -> springBack()
                 }
             }
         }
         return true
     }
 
-    /** Lleva la palanca hasta el tope, avanza la película y la deja volver. */
-    private fun finishStroke() {
+    /** Avance completo sin tocar la pantalla (botón de subir volumen). */
+    fun autoWind() {
+        if (locked) { onLockedTry?.invoke(); return }
+        if (anim?.isRunning == true) return
+        p = 0f; finish(220)
+    }
+
+    private fun finish(ms: Long = -1) {
         dragging = false
-        springAnim?.cancel()
-        springAnim = ValueAnimator.ofFloat(angle, maxA).apply {
-            duration = ((maxA - angle) * 1.4f).toLong().coerceAtLeast(30)
-            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(p, 1f).apply {
+            duration = if (ms > 0) ms else ((1f - p) * 180).toLong().coerceAtLeast(30)
+            addUpdateListener {
+                p = it.animatedValue as Float
+                val step = (p * 10).toInt(); if (step > lastStep) { onStep?.invoke(); lastStep = step }
+                invalidate()
+            }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    onWound?.invoke(); springBack()
+                    if (p >= 0.99f) { onWound?.invoke(); springBack() }
                 }
             })
             start()
         }
     }
 
-    private fun norm(a: Float): Float { var x = a; if (x < 0) x += 360f; return x }
-
     private fun springBack() {
         lastStep = 0
-        springAnim = ValueAnimator.ofFloat(angle, 0f).apply {
-            duration = 260
-            interpolator = OvershootInterpolator(1.6f)
-            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(p, 0f).apply {
+            duration = 280
+            interpolator = OvershootInterpolator(1.4f)
+            addUpdateListener { p = it.animatedValue as Float; invalidate() }
             start()
         }
     }
 
     override fun onDraw(c: Canvas) {
-        val px = pivotX(); val py = pivotY()
-        val len = min(width * 0.68f, height * 0.9f)
-        val a = Math.toRadians((180.0 - angle))
-        val ex = px + cos(a).toFloat() * len
-        val ey = py + sin(a).toFloat() * len
-        // brazo cónico
-        val nx = -sin(a).toFloat(); val ny = cos(a).toFloat()
-        val w0 = d * 9; val w1 = d * 5
-        val path = Path().apply {
-            moveTo(px + nx * w0, py + ny * w0)
-            lineTo(ex + nx * w1, ey + ny * w1)
-            lineTo(ex - nx * w1, ey - ny * w1)
-            lineTo(px - nx * w0, py - ny * w0)
-            close()
+        val w = width.toFloat(); val h = height.toFloat()
+        val r = h * 0.22f
+        // placa superior de la cámara
+        plate.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.rgb(58, 54, 48), Color.rgb(32, 29, 26), Color.rgb(22, 20, 18)), null, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(d * 4, d * 4, w - d * 4, h - d * 4), d * 12, d * 12, plate)
+        // ranura con dientes de trinquete
+        val sx0 = h * 0.55f; val sx1 = w - h * 0.55f
+        val sy = h * 0.5f
+        c.drawRoundRect(RectF(sx0 - r * 0.3f, sy - r * 0.45f, sx1 + r * 0.3f, sy + r * 0.45f), r, r, slot)
+        var x = sx0
+        while (x < sx1) { c.drawLine(x, sy - r * 0.3f, x, sy + r * 0.3f, teeth); x += d * 7 }
+        // texto
+        label.color = if (locked) Color.rgb(140, 132, 118) else Color.rgb(233, 223, 201)
+        val txt = if (locked) "LISTA · DISPARA" else "DESLIZA PARA AVANZAR"
+        c.drawText(txt, w / 2, h - d * 9, label)
+        // flechas que invitan a deslizar
+        if (!locked && !dragging && p < 0.01f) {
+            phase = (phase + 0.02f) % 1f
+            for (i in 0 until 3) {
+                val a = ((phase + i / 3f) % 1f)
+                amber.alpha = (255 * kotlin.math.sin(a * Math.PI).toFloat()).toInt().coerceIn(0, 255)
+                val ax = sx0 + (sx1 - sx0) * (0.35f + a * 0.4f)
+                c.drawLine(ax - d * 5, sy - d * 6 - h * 0.2f, ax, sy - h * 0.2f, amber)
+                c.drawLine(ax - d * 5, sy + d * 6 - h * 0.2f, ax, sy - h * 0.2f, amber)
+            }
+            postInvalidateOnAnimation()
         }
-        arm.shader = LinearGradient(px + nx * w0, py + ny * w0, px - nx * w0, py - ny * w0,
-            intArrayOf(Color.rgb(230, 226, 216), Color.rgb(150, 144, 134), Color.rgb(70, 66, 60)), null, Shader.TileMode.CLAMP)
-        c.drawPath(path, arm)
-        // punta de plástico negro
-        tip.shader = RadialGradient(ex - d * 2, ey - d * 2, d * 11, Color.rgb(70, 64, 58), Color.rgb(12, 10, 9), Shader.TileMode.CLAMP)
-        c.drawCircle(ex, ey, d * 10, tip)
-        // eje
-        chrome.shader = RadialGradient(px - d * 4, py - d * 4, d * 20, Color.rgb(240, 236, 228), Color.rgb(90, 86, 80), Shader.TileMode.CLAMP)
-        c.drawCircle(px, py, d * 15, chrome)
-        chrome.shader = null; chrome.color = Color.rgb(40, 36, 32)
-        c.drawCircle(px, py, d * 4, chrome)
-        // indicador: punto ámbar si hay que avanzar
-        if (!locked) c.drawCircle(px, py + d * 26, d * 3.5f, ready)
-        c.drawText(if (locked) "LISTA" else "AVANZA", px, height - d * 6, label)
+        // brazo cromado desde el eje (izquierda) hasta el mango que se desliza
+        val hx = sx0 + (sx1 - sx0) * p
+        val pivX = sx0 - r * 0.2f
+        arm.shader = LinearGradient(0f, sy - d * 6, 0f, sy + d * 6,
+            intArrayOf(Color.rgb(236, 232, 222), Color.rgb(150, 144, 134), Color.rgb(80, 76, 70)), null, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(pivX, sy - d * 5, hx, sy + d * 5), d * 5, d * 5, arm)
+        chrome.shader = RadialGradient(pivX - d * 3, sy - d * 3, r * 1.4f, Color.rgb(240, 236, 228), Color.rgb(90, 86, 80), Shader.TileMode.CLAMP)
+        c.drawCircle(pivX, sy, r * 0.9f, chrome)
+        // mango negro moleteado
+        knob.shader = RadialGradient(hx - d * 3, sy - d * 4, r * 1.6f, Color.rgb(78, 72, 64), Color.rgb(12, 10, 9), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(hx - r * 0.9f, sy - r * 1.25f, hx + r * 0.9f, sy + r * 1.25f), r * 0.5f, r * 0.5f, knob)
+        teeth.color = Color.rgb(95, 88, 78)
+        var k = -r * 0.6f
+        while (k <= r * 0.6f) { c.drawLine(hx + k, sy - r, hx + k, sy + r, teeth); k += d * 4 }
+        teeth.color = Color.rgb(70, 64, 56)
+        if (!locked) {
+            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58) }
+            c.drawCircle(hx, sy - r * 1.6f, d * 3f, dot)
+        }
     }
 }
 
@@ -224,7 +241,7 @@ class LoadingView(ctx: Context, var stock: FilmStock, private val sound: AnalogS
         addView(title, LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = (90 * d).toInt() })
         addView(hint, LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = (170 * d).toInt() })
         addView(cancel, LayoutParams((56 * d).toInt(), (56 * d).toInt(), Gravity.TOP or Gravity.END).apply { topMargin = (40 * d).toInt() })
-        addView(lever, LayoutParams((150 * d).toInt(), (130 * d).toInt(), Gravity.BOTTOM or Gravity.END).apply { bottomMargin = (24 * d).toInt(); rightMargin = (16 * d).toInt() })
+        addView(lever, LayoutParams(-1, (80 * d).toInt(), Gravity.BOTTOM).apply { bottomMargin = (24 * d).toInt(); leftMargin = (12 * d).toInt(); rightMargin = (12 * d).toInt() })
         lever.visibility = GONE
         lever.onStep = { sound.ratchet() }
         lever.onWound = {
@@ -264,7 +281,7 @@ class LoadingView(ctx: Context, var stock: FilmStock, private val sound: AnalogS
             3 -> "Arrastra la punta de la película\nhasta el carrete de la derecha"
             4 -> "Toca para cerrar la tapa"
             else -> when (winds) {
-                0 -> "Avanza la palanca para pasar el velado"
+                0 -> "Desliza la palanca (o sube el volumen) para pasar el velado"
                 1 -> "Una vez más, hasta el 1"
                 else -> "Listo. ¡A disparar!"
             }
