@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/opt_import" android:title="Revelar una foto de la galería" />
+    <item android:id="@+id/opt_date" android:checkable="true" android:title="Fecha impresa" />
+    <item android:id="@+id/opt_border" android:checkable="true" android:title="Marco de película" />
+    <item android:id="@+id/opt_leaks" android:checkable="true" android:title="Fugas de luz" />
+    <item android:id="@+id/opt_sound" android:checkable="true" android:title="Sonido mecánico" />
+    <item android:id="@+id/opt_rewind" android:title="Rebobinar y cargar carrete nuevo" />
+</menu>

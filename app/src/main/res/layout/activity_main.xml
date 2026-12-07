@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Panel superior: contador LCD + fotómetro -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/lcd"
+            android:layout_width="0dp"
+            android:layout_height="58dp"
+            android:layout_weight="1"
+            android:background="@drawable/lcd"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/frameCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/courier_prime_bold"
+                android:text="01"
+                android:textColor="@color/amber"
+                android:textSize="34sp" />
+
+            <TextView
+                android:id="@+id/frameTotal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:fontFamily="@font/courier_prime"
+                android:text="/36"
+                android:textColor="#A87428"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/stockName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/courier_prime_bold"
+                    android:maxLines="1"
+                    android:text="ORO 200"
+                    android:textColor="@color/amber"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/exposureText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/courier_prime"
+                    android:maxLines="1"
+                    android:text="A  1/125  ISO 200"
+                    android:textColor="#C9892E"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/statusText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/courier_prime_bold"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#E2553F"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/meterHolder"
+            android:layout_width="96dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp" />
+
+        <TextView
+            android:id="@+id/settingsBtn"
+            android:layout_width="38dp"
+            android:layout_height="44dp"
+            android:contentDescription="@string/settings"
+            android:fontFamily="@font/courier_prime_bold"
+            android:gravity="center"
+            android:text="≡"
+            android:textColor="@color/chrome"
+            android:textSize="24sp" />
+    </LinearLayout>
+
+    <!-- Visor -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <com.rollo36.camara.AspectFrame
+            android:id="@+id/finder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:background="@drawable/finder">
+
+            <androidx.camera.view.PreviewView
+                android:id="@+id/preview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <TextView
+                android:id="@+id/permissionText"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fontFamily="@font/courier_prime"
+                android:gravity="center"
+                android:padding="24dp"
+                android:text="@string/no_camera_permission"
+                android:textColor="@color/paper"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </com.rollo36.camara.AspectFrame>
+    </FrameLayout>
+
+    <!-- Pestañas de ajuste + dial -->
+    <LinearLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
+
+    <FrameLayout
+        android:id="@+id/dialHolder"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/plate" />
+
+    <!-- Selector de carretes -->
+    <HorizontalScrollView
+        android:id="@+id/stockScroll"
+        android:layout_width="match_parent"
+        android:layout_height="84dp"
+        android:layout_marginTop="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/stockRow"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
+    </HorizontalScrollView>
+
+    <!-- Fila de disparo -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <FrameLayout
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:background="@drawable/thumb_frame"
+            android:padding="3dp">
+
+            <ImageView
+                android:id="@+id/thumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/last_photo"
+                android:scaleType="centerCrop" />
+        </FrameLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/modeBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/knob"
+            android:contentDescription="@string/mode"
+            android:fontFamily="@font/courier_prime_bold"
+            android:gravity="center"
+            android:text="A"
+            android:textColor="@color/amber"
+            android:textSize="20sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/shutterBtn"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:background="@drawable/shutter"
+            android:contentDescription="@string/shutter" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/flashBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/knob"
+            android:contentDescription="@string/flash">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:layout_marginBottom="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_flash" />
+
+            <TextView
+                android:id="@+id/flashText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="5dp"
+                android:fontFamily="@font/courier_prime_bold"
+                android:text="NO"
+                android:textColor="@color/chrome"
+                android:textSize="8sp" />
+        </FrameLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/flipBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/knob"
+            android:contentDescription="@string/flip">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_flip" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

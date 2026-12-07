@@ -1,0 +1,346 @@
+package com.rollo36.camara
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.OverScroller
+import androidx.core.content.res.ResourcesCompat
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private fun Context.dp(v: Float) = v * resources.displayMetrics.density
+fun Context.mono(bold: Boolean = false): Typeface =
+    ResourcesCompat.getFont(this, if (bold) R.font.courier_prime_bold else R.font.courier_prime) ?: Typeface.MONOSPACE
+
+/** Ruido en escala de grises usado como "cuero" de la cámara y como grano del visor. */
+fun noiseBitmap(size: Int, seed: Long, alphaNoise: Boolean): Bitmap {
+    val r = Random(seed)
+    val px = IntArray(size * size) {
+        val g = (r.nextGaussian() * 40 + 128).toInt().coerceIn(0, 255)
+        if (alphaNoise) {
+            val a = (abs(g - 128) * 2).coerceAtMost(255)
+            if (g > 128) Color.argb(a, 255, 255, 255) else Color.argb(a, 0, 0, 0)
+        } else Color.rgb(g, g, g)
+    }
+    return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * Rueda de ajuste horizontal: marcas de regla, número encima, clic háptico en cada paso.
+ */
+class DialView(ctx: Context) : View(ctx) {
+    var labels: List<String> = emptyList()
+        set(v) { field = v; index = index.coerceIn(0, (v.size - 1).coerceAtLeast(0)); offset = index * step; invalidate() }
+    var index = 0
+        private set
+    var onChange: ((Int) -> Unit)? = null
+    var onTick: (() -> Unit)? = null
+
+    private val step = ctx.dp(52f)
+    private var offset = 0f
+    private val scroller = OverScroller(ctx, DecelerateInterpolator())
+    private var lastX = 0f
+    private var velocityTracker: android.view.VelocityTracker? = null
+
+    private val tickP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(196, 189, 176); strokeWidth = ctx.dp(1.2f) }
+    private val textP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(226, 219, 205); textSize = ctx.dp(13f); textAlign = Paint.Align.CENTER; typeface = ctx.mono(true)
+    }
+    private val markP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 64, 44); strokeWidth = ctx.dp(2.2f) }
+
+    fun setIndex(i: Int, notify: Boolean = false) {
+        index = i.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+        scroller.forceFinished(true)
+        offset = index * step
+        invalidate()
+        if (notify) onChange?.invoke(index)
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (labels.isEmpty()) return
+        val cx = width / 2f
+        val h = height.toFloat()
+        val sub = step / 4f
+        val first = ((offset - cx) / sub).toInt() - 1
+        val last = ((offset + cx) / sub).toInt() + 1
+        for (k in first..last) {
+            val x = cx + k * sub - offset
+            val major = k % 4 == 0
+            val i = k / 4
+            if (k < 0 || i >= labels.size) continue
+            if (!major && i >= labels.size - 1) continue
+            val fade = 1f - (abs(x - cx) / cx).coerceIn(0f, 1f)
+            tickP.alpha = (fade * 255).toInt()
+            val th = if (major) h * 0.32f else h * 0.16f
+            c.drawLine(x, h - th, x, h, tickP)
+            if (major) {
+                textP.alpha = (fade * fade * 255).toInt()
+                c.drawText(labels[i], x, h * 0.42f, textP)
+            }
+        }
+        val tri = Path().apply { moveTo(cx - 10f, 0f); lineTo(cx + 10f, 0f); lineTo(cx, 14f); close() }
+        markP.style = Paint.Style.FILL
+        c.drawPath(tri, markP)
+        c.drawLine(cx, h * 0.55f, cx, h, markP)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain()
+        velocityTracker!!.addMovement(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { scroller.forceFinished(true); lastX = e.x; parent.requestDisallowInterceptTouchEvent(true) }
+            MotionEvent.ACTION_MOVE -> { moveBy(lastX - e.x); lastX = e.x }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                velocityTracker!!.computeCurrentVelocity(1000)
+                val vx = velocityTracker!!.xVelocity
+                velocityTracker!!.recycle(); velocityTracker = null
+                val max = ((labels.size - 1) * step).toInt()
+                scroller.fling(offset.toInt(), 0, (-vx * 0.6f).toInt(), 0, 0, max, 0, 0)
+                // ajusta el final a la marca más cercana
+                val target = ((scroller.finalX / step).roundToInt() * step).toInt().coerceIn(0, max)
+                scroller.forceFinished(true)
+                val dist = target - offset.toInt()
+                scroller.startScroll(offset.toInt(), 0, dist, 0, (180 + abs(dist) / 3).coerceAtMost(900))
+                postInvalidateOnAnimation()
+            }
+        }
+        return true
+    }
+
+    private fun moveBy(d: Float) {
+        offset = (offset + d).coerceIn(0f, (labels.size - 1) * step)
+        updateIndex()
+        invalidate()
+    }
+
+    private fun updateIndex() {
+        val i = (offset / step).roundToInt().coerceIn(0, labels.size - 1)
+        if (i != index) {
+            index = i
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onTick?.invoke()
+            onChange?.invoke(i)
+        }
+    }
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            offset = scroller.currX.toFloat()
+            updateIndex()
+            postInvalidateOnAnimation()
+        }
+    }
+}
+
+/** Fotómetro de aguja, como el de una réflex de los 70. */
+class MeterView(ctx: Context) : View(ctx) {
+    private var target = 0f
+    private var value = 0f
+    var active = true
+        set(v) { field = v; invalidate() }
+
+    private val scaleP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 26, 22); strokeWidth = ctx.dp(1.4f); style = Paint.Style.STROKE }
+    private val txtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 26, 22); textSize = ctx.dp(9f); textAlign = Paint.Align.CENTER; typeface = ctx.mono(true) }
+    private val needleP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(190, 40, 28); strokeWidth = ctx.dp(1.8f); strokeCap = Paint.Cap.ROUND }
+    private val faceP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassP = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** ev: desviación de la exposición en pasos (-2..+2) */
+    fun setEv(ev: Float) { target = ev.coerceIn(-2.4f, 2.4f); postInvalidateOnAnimation() }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val r = RectF(0f, 0f, w, h)
+        faceP.shader = LinearGradient(0f, 0f, 0f, h, Color.rgb(238, 228, 205), Color.rgb(214, 200, 170), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, h * 0.18f, h * 0.18f, faceP)
+        val cx = w / 2f; val cy = h * 1.55f; val rad = h * 1.25f
+        val arc = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
+        c.drawArc(arc, -90f - 34f, 68f, false, scaleP)
+        val marks = listOf(-2 to "-2", -1 to "-1", 0 to "0", 1 to "+1", 2 to "+2")
+        for ((ev, label) in marks) {
+            val a = Math.toRadians((-90 + ev * 15).toDouble())
+            val x1 = cx + cos(a).toFloat() * rad; val y1 = cy + sin(a).toFloat() * rad
+            val x2 = cx + cos(a).toFloat() * (rad - h * 0.14f); val y2 = cy + sin(a).toFloat() * (rad - h * 0.14f)
+            scaleP.color = if (ev == 0) Color.rgb(190, 40, 28) else Color.rgb(30, 26, 22)
+            c.drawLine(x1, y1, x2, y2, scaleP)
+            val xt = cx + cos(a).toFloat() * (rad + h * 0.16f); val yt = cy + sin(a).toFloat() * (rad + h * 0.16f)
+            c.drawText(label, xt, yt + txtP.textSize * 0.35f, txtP)
+        }
+        scaleP.color = Color.rgb(30, 26, 22)
+        // amortiguación de la aguja
+        value += (target - value) * 0.18f
+        val shown = if (active) value else -2.6f
+        val a = Math.toRadians((-90 + shown * 15).toDouble())
+        c.drawLine(cx, cy, cx + cos(a).toFloat() * (rad + h * 0.05f), cy + sin(a).toFloat() * (rad + h * 0.05f), needleP)
+        glassP.shader = LinearGradient(0f, 0f, 0f, h * 0.5f, Color.argb(70, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, h * 0.18f, h * 0.18f, glassP)
+        if (abs(target - value) > 0.01f) postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * Capa encima del visor: grano animado, viñeta, marcas de encuadre tipo telémetro,
+ * cuadro de enfoque y el "apagón" del espejo al disparar.
+ */
+class ViewfinderOverlay(ctx: Context) : View(ctx) {
+    private val grain = noiseBitmap(256, 7, true)
+    private val grainP = Paint().apply { shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT); isFilterBitmap = true }
+    private val gm = Matrix()
+    private val rnd = Random()
+    private val vigP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 240, 232, 214); style = Paint.Style.STROKE; strokeWidth = ctx.dp(1.3f) }
+    private val focusP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58); style = Paint.Style.STROKE; strokeWidth = ctx.dp(1.6f) }
+    private val blackP = Paint().apply { color = Color.BLACK }
+    private var lastFrame = 0L
+    private var grainAmt = 0.3f
+    private var vignette = 0.3f
+    private var blackoutUntil = 0L
+    private var focusAt: Pair<Float, Float>? = null
+    private var focusUntil = 0L
+    private val scale = ctx.resources.displayMetrics.density
+    private var peakBmp: Bitmap? = null
+    private var peakRot = 0
+    private var peakMirror = false
+    private val peakP = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val peakM = Matrix()
+    private val mfP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(255, 176, 58); textSize = ctx.dp(12f); typeface = ctx.mono(true)
+    }
+    var manualFocus: String? = null
+        set(v) { field = v; invalidate() }
+
+    fun setPeaking(b: Bitmap?, rotation: Int, mirror: Boolean) {
+        peakBmp = b; peakRot = rotation; peakMirror = mirror
+    }
+
+    fun setLook(s: FilmStock) {
+        grainAmt = s.grain; vignette = s.vignette
+        vigP.shader = null
+        invalidate()
+    }
+
+    fun blackout(ms: Long) { blackoutUntil = System.currentTimeMillis() + ms; invalidate() }
+    fun focus(x: Float, y: Float) { focusAt = x to y; focusUntil = System.currentTimeMillis() + 1200; invalidate() }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { vigP.shader = null }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val now = System.currentTimeMillis()
+        // el grano cambia a ~20 fps, como si "hirviera"
+        if (now - lastFrame > 48) {
+            lastFrame = now
+            gm.setScale(scale * 0.9f, scale * 0.9f)
+            gm.postTranslate(rnd.nextFloat() * 256, rnd.nextFloat() * 256)
+            grainP.shader.setLocalMatrix(gm)
+        }
+        grainP.alpha = (40 + grainAmt * 110).toInt().coerceAtMost(200)
+        c.drawRect(0f, 0f, w, h, grainP)
+
+        if (vigP.shader == null) {
+            vigP.shader = RadialGradient(
+                w / 2, h / 2, (Math.hypot(w.toDouble(), h.toDouble()) / 2).toFloat(),
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb((vignette * 230).toInt(), 0, 0, 0)),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        c.drawRect(0f, 0f, w, h, vigP)
+
+        // esquinas de encuadre y círculo central de enfoque
+        val m = w * 0.07f; val l = w * 0.07f
+        c.drawLine(m, m, m + l, m, lineP); c.drawLine(m, m, m, m + l, lineP)
+        c.drawLine(w - m, m, w - m - l, m, lineP); c.drawLine(w - m, m, w - m, m + l, lineP)
+        c.drawLine(m, h - m, m + l, h - m, lineP); c.drawLine(m, h - m, m, h - m - l, lineP)
+        c.drawLine(w - m, h - m, w - m - l, h - m, lineP); c.drawLine(w - m, h - m, w - m, h - m - l, lineP)
+        c.drawCircle(w / 2, h / 2, w * 0.09f, lineP)
+        c.drawLine(w / 2 - w * 0.09f, h / 2, w / 2 + w * 0.09f, h / 2, lineP)
+
+        focusAt?.let { (fx, fy) ->
+            if (now < focusUntil) {
+                val s = w * 0.08f
+                c.drawRect(fx - s, fy - s, fx + s, fy + s, focusP)
+            } else focusAt = null
+        }
+
+        peakBmp?.let { pb ->
+            // gira el cuadro del analizador y lo ajusta como FILL_CENTER del visor
+            val rotated = peakRot % 180 != 0
+            val bw = if (rotated) pb.height.toFloat() else pb.width.toFloat()
+            val bh = if (rotated) pb.width.toFloat() else pb.height.toFloat()
+            val k = maxOf(w / bw, h / bh)
+            peakM.reset()
+            peakM.postTranslate(-pb.width / 2f, -pb.height / 2f)
+            peakM.postRotate(peakRot.toFloat())
+            if (peakMirror) peakM.postScale(-1f, 1f)
+            peakM.postScale(k, k)
+            peakM.postTranslate(w / 2f, h / 2f)
+            peakP.alpha = 220
+            c.drawBitmap(pb, peakM, peakP)
+        }
+        manualFocus?.let { c.drawText("MF  $it", w * 0.07f, h - w * 0.07f - mfP.textSize * 0.6f, mfP) }
+
+        if (now < blackoutUntil) c.drawRect(0f, 0f, w, h, blackP)
+        postInvalidateOnAnimation()
+    }
+}
+
+/** Una lata de carrete dibujada, para el selector. */
+class CanisterView(ctx: Context, val stock: FilmStock) : View(ctx) {
+    var selectedState = false
+        set(v) { field = v; invalidate() }
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cap = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = ctx.mono(true) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(2f); color = Color.rgb(255, 176, 58) }
+    private val d = ctx.dp(1f)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val lift = if (selectedState) 0f else d * 6
+        val bw = w * 0.74f; val left = (w - bw) / 2
+        val top = d * 8 + lift; val bottom = h - d * 16 + lift
+        cap.shader = LinearGradient(left, 0f, left + bw, 0f,
+            intArrayOf(Color.rgb(70, 66, 60), Color.rgb(196, 190, 180), Color.rgb(60, 56, 52)), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+        // tapa superior con el eje
+        c.drawRoundRect(RectF(w / 2 - d * 5, top - d * 6, w / 2 + d * 5, top + d * 2), d * 2, d * 2, cap)
+        c.drawRoundRect(RectF(left - d, top, left + bw + d, top + d * 7), d * 3, d * 3, cap)
+        c.drawRoundRect(RectF(left - d, bottom - d * 7, left + bw + d, bottom), d * 3, d * 3, cap)
+        body.shader = LinearGradient(left, 0f, left + bw, 0f,
+            intArrayOf(shade(stock.canister, 0.6f), stock.canister, shade(stock.canister, 1.15f), shade(stock.canister, 0.55f)),
+            floatArrayOf(0f, 0.3f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        val br = RectF(left, top + d * 6, left + bw, bottom - d * 6)
+        c.drawRect(br, body)
+        txt.color = stock.label
+        txt.textSize = d * 8.5f
+        c.save(); c.rotate(-90f, w / 2, br.centerY())
+        c.drawText(stock.name.take(9), w / 2, br.centerY() + d * 3, txt)
+        c.restore()
+        txt.textSize = d * 9f
+        txt.color = Color.rgb(230, 222, 205)
+        c.drawText(stock.iso.toString(), w / 2, h - d * 2f, txt)
+        if (selectedState) c.drawRoundRect(RectF(left - d * 4, top - d * 8, left + bw + d * 4, bottom + d * 2), d * 5, d * 5, ring)
+    }
+
+    private fun shade(col: Int, f: Float) = Color.rgb(
+        (Color.red(col) * f).toInt().coerceIn(0, 255), (Color.green(col) * f).toInt().coerceIn(0, 255), (Color.blue(col) * f).toInt().coerceIn(0, 255)
+    )
+}

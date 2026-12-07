@@ -1,0 +1,204 @@
+:root {
+  --papel: #ebe1cb;
+  --papel-2: #e3d6ba;
+  --tinta: #1d1813;
+  --tinta-suave: #4b4136;
+  --rojo: #c5321f;
+  --ambar: #f2a43a;
+  --oscuro: #14100d;
+  --seguridad: #2a0d08;
+  --raya: rgba(29, 24, 19, .22);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font: 17px/1.6 "Libre Caslon Text", Georgia, serif;
+  overflow-x: hidden;
+}
+/* grano del papel sobre toda la página */
+body::after {
+  content: ""; position: fixed; inset: -50%; pointer-events: none; z-index: 50;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: .22; mix-blend-mode: multiply;
+}
+.defs { position: absolute; width: 0; height: 0; }
+a { color: inherit; }
+em { font-style: italic; font-weight: 400; }
+h2 {
+  font: 400 clamp(30px, 5vw, 48px)/1.05 "Anton", Impact, sans-serif;
+  text-transform: uppercase; letter-spacing: .01em; margin: 0 0 .6em;
+}
+h2 em { font: italic 400 .62em "Libre Caslon Text", Georgia, serif; text-transform: none; letter-spacing: 0; display: block; color: var(--rojo); margin-bottom: .1em; }
+
+/* ---------- ribete superior, como el costado de una caja */
+.ribete {
+  display: flex; justify-content: space-between; gap: 1rem;
+  padding: .55rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 2px solid var(--tinta);
+  font: 700 12px/1 "Courier Prime", monospace; letter-spacing: .18em;
+}
+
+/* ---------- portada */
+.portada {
+  display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(2rem, 5vw, 5rem);
+  align-items: center;
+  padding: clamp(2rem, 6vw, 5rem) clamp(1rem, 4vw, 3rem) clamp(2.5rem, 6vw, 4.5rem);
+  max-width: 1240px; margin: 0 auto;
+}
+.antetitulo { font: 700 13px "Courier Prime", monospace; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 1rem; color: var(--tinta-suave); }
+h1 { margin: 0; line-height: .82; font-weight: 400; }
+.rollo { font: 400 clamp(96px, 17vw, 210px) "Anton", Impact, sans-serif; letter-spacing: -.01em; display: inline-block; }
+.treintayseis {
+  font: italic 400 clamp(64px, 11vw, 140px) "Libre Caslon Text", Georgia, serif;
+  color: var(--rojo); margin-left: .08em; vertical-align: top; display: inline-block; transform: translateY(.12em) rotate(-4deg);
+}
+.bajada { font-size: clamp(18px, 2vw, 22px); max-width: 34em; margin: 1.6rem 0 .8rem; }
+.firma { font-style: italic; color: var(--tinta-suave); margin: 0; }
+
+/* ---------- boleto de descarga */
+.boleto {
+  position: relative; display: flex; max-width: 430px; justify-self: end; width: 100%;
+  background: #f4ecd9; color: var(--tinta);
+  box-shadow: 0 1px 0 rgba(0,0,0,.1), 0 18px 30px -18px rgba(40, 25, 10, .55);
+  transform: rotate(1.6deg);
+}
+.boleto::before, .boleto::after {  /* muescas */
+  content: ""; position: absolute; right: 92px; width: 22px; height: 22px; border-radius: 50%; background: var(--papel);
+}
+.boleto::before { top: -11px; } .boleto::after { bottom: -11px; }
+.boleto-cuerpo { flex: 1; padding: 1.6rem 1.4rem 1.3rem; border: 2px solid var(--tinta); border-right: 0; }
+.boleto-tit { margin: 0 0 1rem; font: 700 12px "Courier Prime", monospace; letter-spacing: .22em; text-transform: uppercase; }
+.descargar {
+  display: block; text-decoration: none; background: var(--tinta); color: #f4ecd9; padding: .9rem 1rem .8rem;
+  border: 2px solid var(--tinta); transition: transform .08s, background .2s;
+}
+.descargar:hover { background: var(--rojo); border-color: var(--rojo); }
+.descargar:active { transform: translateY(2px); }
+.d1 { display: block; font: 400 34px/1 "Anton", Impact, sans-serif; letter-spacing: .02em; text-transform: uppercase; }
+.d2 { display: block; font: 13px "Courier Prime", monospace; letter-spacing: .1em; margin-top: .35rem; opacity: .8; }
+.boleto-datos { display: grid; grid-template-columns: repeat(3, 1fr); margin: 1rem 0 0; gap: .6rem; }
+.boleto-datos dt { font: 700 10px "Courier Prime", monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--tinta-suave); }
+.boleto-datos dd { margin: 0; font: 15px "Courier Prime", monospace; white-space: nowrap; }
+.boleto-talon {
+  width: 92px; border: 2px solid var(--tinta); border-left: 2px dashed var(--tinta);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font: 400 15px/1.15 "Anton", Impact, sans-serif; letter-spacing: .08em;
+  background: repeating-linear-gradient(-45deg, transparent 0 7px, rgba(29,24,19,.07) 7px 8px);
+}
+.boleto-talon span { transform: rotate(-90deg); white-space: nowrap; }
+.sello { position: absolute; width: 112px; left: -70px; top: -62px; color: var(--rojo); opacity: .82; transform: rotate(-14deg); mix-blend-mode: multiply; }
+
+/* ---------- tira de negativo */
+.tira-wrap { padding: 1rem 0 3.5rem; overflow: hidden; }
+.tira {
+  --perf: 34px;
+  background: #16110e; transform: rotate(-1.4deg); margin: 0 -2vw;
+  padding: var(--perf) 0;
+  position: relative;
+  box-shadow: 0 14px 28px -14px rgba(0,0,0,.6);
+}
+.tira::before, .tira::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 14px;
+  background: radial-gradient(ellipse 7px 6px at 50% 50%, #e9dfca 98%, transparent 100%) 0 0 / 28px 14px repeat-x;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, #e6dcc6 9px 22px, transparent 22px 28px);
+  border-radius: 2px;
+}
+.tira::before { top: 10px; } .tira::after { bottom: 10px; }
+.tira-pista { display: flex; gap: 14px; width: max-content; animation: avanza 70s linear infinite; }
+.cuadro { position: relative; flex: none; }
+.cuadro img { display: block; height: clamp(150px, 22vw, 250px); width: auto; max-width: none; aspect-ratio: 3/2; object-fit: cover; }
+.cuadro small {
+  position: absolute; left: 4px; top: calc(-1 * var(--perf) + 0px); color: var(--ambar);
+  font: 700 10px "Courier Prime", monospace; letter-spacing: .18em; opacity: .9; white-space: nowrap; line-height: 10px; padding-top: 0;
+}
+.cuadro small.abajo { top: auto; bottom: calc(-1 * var(--perf) + 0px); }
+@keyframes avanza { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tira-pista { animation: none; } }
+
+/* ---------- secciones de papel */
+.papel { max-width: 1140px; margin: 0 auto; padding: clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 3rem); }
+.antes-despues { display: grid; grid-template-columns: 1fr 1.2fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.nota-margen { font: 30px/1 "Nanum Pen Script", cursive; color: var(--rojo); transform: rotate(-3deg); margin-top: 1.4rem; }
+
+.comparador { position: relative; margin: 0; background: #f6f0e2; padding: 14px 14px 46px; box-shadow: 0 16px 28px -16px rgba(40,25,10,.6); transform: rotate(-.8deg); user-select: none; }
+.comparador img { display: block; width: 100%; height: auto; }
+.comparador-antes { position: absolute; top: 14px; left: 14px; bottom: 46px; width: calc((100% - 28px) * .5); overflow: hidden; }
+.comparador-antes img { width: calc(var(--ancho, 600px)); max-width: none; height: 100%; object-fit: cover; }
+.comparador-linea { position: absolute; top: 14px; bottom: 46px; left: calc(14px + (100% - 28px) * .5); width: 2px; background: #f6f0e2; pointer-events: none; }
+.comparador-linea span { position: absolute; top: 50%; left: -13px; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: #f6f0e2; border: 2px solid var(--tinta); }
+.comparador input { position: absolute; inset: 14px 14px 46px; width: calc(100% - 28px); height: calc(100% - 60px); opacity: 0; cursor: ew-resize; margin: 0; }
+.comparador figcaption { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; justify-content: space-between; font: 700 12px "Courier Prime", monospace; letter-spacing: .2em; }
+
+/* ---------- cuarto oscuro */
+.cuarto-oscuro {
+  position: relative;
+  background: radial-gradient(ellipse at 50% -10%, #4a140c 0%, var(--seguridad) 45%, #120605 100%);
+  color: #f0d9c8; padding: clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 3rem);
+}
+.co-cab { max-width: 1140px; margin: 0 auto 2.2rem; display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; }
+.co-cab h2 { margin: 0; color: #f6e6d6; }
+.co-cab p { margin: 0; font: 15px "Courier Prime", monospace; color: #d9a891; }
+.contactos {
+  max-width: 1140px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+  background: #0b0908; padding: 18px 10px; border: 1px solid #000;
+  box-shadow: 0 30px 50px -20px #000;
+}
+.contacto { position: relative; padding: 16px 6px 22px; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.contacto img { display: block; width: 100%; height: auto; aspect-ratio: 3/2; object-fit: cover; filter: brightness(.92); transition: filter .2s; }
+.contacto:hover img, .contacto:focus-visible img { filter: brightness(1.05); }
+.contacto:focus-visible { outline: 2px dashed var(--ambar); outline-offset: -2px; }
+.contacto .borde { position: absolute; left: 8px; right: 8px; font: 700 9px "Courier Prime", monospace; letter-spacing: .16em; color: var(--ambar); white-space: nowrap; overflow: hidden; }
+.contacto .borde.arriba { top: 3px; } .contacto .borde.abajo { bottom: 6px; color: #b98a62; }
+.contacto.marcado::after { content: "✕"; position: absolute; top: 18px; right: 12px; font: 34px/1 "Nanum Pen Script", cursive; color: #e5432c; }
+.ficha-activa { max-width: 1140px; margin: 1.6rem auto 0; min-height: 3.4em; font: 17px/1.5 "Courier Prime", monospace; color: #f0d9c8; }
+.ficha-activa b { color: var(--ambar); }
+.lapiz { position: absolute; width: 0; pointer-events: none; opacity: 0; transition: opacity .25s; filter: url(#tinta); }
+.lapiz.visible { opacity: .9; }
+.lapiz path { stroke-dasharray: 600; stroke-dashoffset: 600; }
+.lapiz.visible path { animation: trazo .55s ease-out forwards; }
+@keyframes trazo { to { stroke-dashoffset: 0; } }
+
+/* ---------- ficha técnica */
+.tabla-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font: 15px/1.4 "Courier Prime", monospace; }
+th { text-align: left; font-weight: 700; letter-spacing: .16em; font-size: 11px; text-transform: uppercase; border-bottom: 2px solid var(--tinta); padding: .6rem .6rem .6rem 0; }
+td { border-bottom: 1px solid var(--raya); padding: .75rem .9rem .75rem 0; vertical-align: top; }
+td:first-child { white-space: nowrap; font-weight: 700; }
+td .lata { display: inline-block; width: 12px; height: 18px; border-radius: 2px; margin-right: .6rem; vertical-align: -3px; box-shadow: inset 0 3px 0 rgba(0,0,0,.25), inset 0 -3px 0 rgba(0,0,0,.25); }
+td:nth-child(2) { font-weight: 700; color: var(--rojo); }
+.aclaracion { font-size: 14px; color: var(--tinta-suave); max-width: 46em; margin-top: 1.4rem; font-style: italic; }
+
+/* ---------- manual */
+.manual { border-top: 2px solid var(--tinta); }
+.pasos { list-style: none; padding: 0; margin: 0; columns: 2 340px; column-gap: 3.5rem; counter-reset: paso; }
+.pasos li { break-inside: avoid; position: relative; padding: 0 0 1.6rem 3.4rem; counter-increment: paso; }
+.pasos li::before {
+  content: counter(paso, decimal-leading-zero); position: absolute; left: 0; top: .1rem;
+  font: 400 26px/1 "Anton", Impact, sans-serif; color: var(--rojo);
+}
+.lcd-mini { font: 700 12px "Courier Prime", monospace; background: #15130d; color: #e2553f; padding: .1rem .4rem; border-radius: 3px; white-space: nowrap; }
+
+/* ---------- instalar */
+.instalar { padding-top: 0; }
+.instalar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6rem; }
+.instalar-grid > div { border: 2px solid var(--tinta); padding: 1.2rem 1.2rem .4rem; position: relative; background: rgba(255,255,255,.18); }
+.instalar-grid .num { position: absolute; top: -18px; left: 14px; background: var(--papel); padding: 0 .4rem; font: 400 30px/1 "Anton", Impact, sans-serif; }
+
+/* ---------- pie */
+.pie { border-top: 2px solid var(--tinta); text-align: center; padding: 2.4rem 1rem 3rem; font: 14px "Courier Prime", monospace; letter-spacing: .06em; }
+.pie p { margin: .3rem 0; }
+.pie-fino { font-size: 12px; color: var(--tinta-suave); }
+
+/* ---------- pantallas chicas */
+@media (max-width: 860px) {
+  .portada, .antes-despues { grid-template-columns: 1fr; }
+  .boleto { justify-self: center; transform: rotate(.8deg); }
+  .contactos { grid-template-columns: repeat(2, 1fr); }
+  .instalar-grid { grid-template-columns: 1fr; gap: 2rem; }
+  .hide-sm { display: none; }
+  .sello { width: 84px; left: auto; right: 64px; top: -52px; }
+}

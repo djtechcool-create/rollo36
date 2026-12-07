@@ -1,0 +1,182 @@
+package com.rollo36.camara
+
+import android.graphics.Color
+import android.graphics.ColorMatrix
+
+enum class Border { NEGATIVE, INSTANT }
+
+/**
+ * Un "carrete". Todos los valores están pensados en 0..1 salvo que se indique.
+ * Los nombres son propios: cada uno está inspirado en una familia de película, no en una marca.
+ */
+data class FilmStock(
+    val id: String,
+    val name: String,
+    val iso: Int,
+    val kind: String,
+    val note: String,
+    val canister: Int,
+    val label: Int,
+    val bw: Boolean = false,
+    val bwMix: FloatArray = floatArrayOf(0.30f, 0.59f, 0.11f),
+    val saturation: Float = 1f,
+    val contrast: Float = 0.2f,      // -0.5 (plano) .. 1 (duro)
+    val fade: Float = 0.03f,         // levanta negros
+    val whitePoint: Float = 1f,      // comprime altas luces
+    val temp: Float = 0f,            // -1 frío .. 1 cálido
+    val tint: Float = 0f,            // -1 verde .. 1 magenta
+    val gamma: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val shadowTint: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
+    val shadowAmt: Float = 0f,
+    val highTint: FloatArray = floatArrayOf(0.5f, 0.5f, 0.5f),
+    val highAmt: Float = 0f,
+    val grain: Float = 0.3f,
+    val grainSize: Float = 1f,
+    val halation: Float = 0.1f,
+    val bloom: Float = 0.05f,
+    val vignette: Float = 0.3f,
+    val leakChance: Float = 0.15f,
+    val border: Border = Border.NEGATIVE,
+) {
+    /** Aproximación rápida para el visor en vivo (la foto final usa el revelado completo). */
+    fun previewMatrix(): ColorMatrix {
+        val cm = ColorMatrix()
+        if (bw) {
+            val (r, g, b) = Triple(bwMix[0], bwMix[1], bwMix[2])
+            cm.set(floatArrayOf(r, g, b, 0f, 0f, r, g, b, 0f, 0f, r, g, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+        } else {
+            cm.setSaturation(saturation)
+            val wb = ColorMatrix()
+            wb.setScale(
+                1f + temp * 0.12f + tint * 0.04f + (1f - gamma[0]) * 0.4f,
+                1f - tint * 0.08f + (1f - gamma[1]) * 0.4f,
+                1f - temp * 0.12f + tint * 0.04f + (1f - gamma[2]) * 0.4f,
+                1f
+            )
+            cm.postConcat(wb)
+        }
+        val k = 1f + contrast * 0.55f
+        val off = 128f * (1f - k)
+        cm.postConcat(ColorMatrix(floatArrayOf(k, 0f, 0f, 0f, off, 0f, k, 0f, 0f, off, 0f, 0f, k, 0f, off, 0f, 0f, 0f, 1f, 0f)))
+        val range = (whitePoint - fade)
+        fun sh(i: Int) = fade * 255f + (shadowTint[i] - 0.5f) * shadowAmt * 70f
+        fun hi(i: Int) = range * (1f + (highTint[i] - 0.5f) * highAmt * 0.5f)
+        cm.postConcat(
+            ColorMatrix(
+                floatArrayOf(
+                    hi(0), 0f, 0f, 0f, sh(0),
+                    0f, hi(1), 0f, 0f, sh(1),
+                    0f, 0f, hi(2), 0f, sh(2),
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        return cm
+    }
+
+    companion object {
+        private fun c(hex: String) = Color.parseColor(hex)
+        private fun t(r: Float, g: Float, b: Float) = floatArrayOf(r, g, b)
+
+        val ALL = listOf(
+            FilmStock(
+                "oro200", "ORO", 200, "COLOR NEGATIVO",
+                "Cálido y amable. Tardes de verano, cielos amarillentos.",
+                c("#D9A21E"), c("#B3261E"),
+                saturation = 1.12f, contrast = 0.25f, fade = 0.035f, temp = 0.35f, tint = 0.04f,
+                gamma = t(0.96f, 1f, 1.07f),
+                shadowTint = t(0.45f, 0.45f, 0.56f), shadowAmt = 0.25f,
+                highTint = t(0.64f, 0.55f, 0.40f), highAmt = 0.3f,
+                grain = 0.35f, halation = 0.18f, vignette = 0.32f
+            ),
+            FilmStock(
+                "retrato400", "RETRATO", 400, "COLOR NEGATIVO",
+                "Pieles suaves, contraste bajo, pasteles.",
+                c("#E8DCC2"), c("#7A4A2A"),
+                saturation = 0.86f, contrast = 0.05f, fade = 0.06f, whitePoint = 0.96f, temp = 0.14f, tint = 0.05f,
+                gamma = t(0.98f, 0.99f, 1.02f),
+                shadowTint = t(0.47f, 0.50f, 0.54f), shadowAmt = 0.25f,
+                highTint = t(0.60f, 0.53f, 0.47f), highAmt = 0.22f,
+                grain = 0.3f, halation = 0.12f, bloom = 0.08f, vignette = 0.2f
+            ),
+            FilmStock(
+                "cine800t", "CINE", 800, "TUNGSTENO 800T",
+                "Película de cine balanceada para luz artificial. Halos rojos en las luces.",
+                c("#2B3036"), c("#F28A2E"),
+                saturation = 1.0f, contrast = 0.3f, fade = 0.045f, temp = -0.45f, tint = -0.04f,
+                gamma = t(1.0f, 0.98f, 0.96f),
+                shadowTint = t(0.34f, 0.55f, 0.60f), shadowAmt = 0.4f,
+                highTint = t(0.66f, 0.50f, 0.40f), highAmt = 0.22f,
+                grain = 0.5f, grainSize = 1.3f, halation = 0.85f, bloom = 0.22f, vignette = 0.35f
+            ),
+            FilmStock(
+                "diapo100", "DIAPOSITIVA", 100, "DIAPOSITIVA E-6",
+                "Colores profundos, negros densos, poco margen. Para días de sol.",
+                c("#2853A0"), c("#F4EFE6"),
+                saturation = 1.35f, contrast = 0.62f, fade = 0f, temp = 0.04f,
+                gamma = t(1f, 1f, 0.95f),
+                shadowTint = t(0.44f, 0.44f, 0.62f), shadowAmt = 0.25f,
+                grain = 0.15f, halation = 0.05f, vignette = 0.42f, leakChance = 0.08f
+            ),
+            FilmStock(
+                "verde400", "VERDE", 400, "COLOR NEGATIVO",
+                "Verdes fríos y sombras azuladas. Ciudad y follaje.",
+                c("#2F7A4A"), c("#F4EFE6"),
+                saturation = 1.04f, contrast = 0.3f, fade = 0.045f, temp = -0.1f, tint = -0.25f,
+                gamma = t(1.03f, 0.98f, 0.98f),
+                shadowTint = t(0.40f, 0.56f, 0.52f), shadowAmt = 0.32f,
+                highTint = t(0.56f, 0.56f, 0.47f), highAmt = 0.2f,
+                grain = 0.38f, halation = 0.12f, vignette = 0.3f
+            ),
+            FilmStock(
+                "cruzado200", "CRUZADO", 200, "PROCESO CRUZADO",
+                "Diapositiva revelada como negativo: amarillos, cian y contraste brutal.",
+                c("#6E3A73"), c("#F2D33A"),
+                saturation = 1.3f, contrast = 0.72f, fade = 0.02f, temp = 0.1f, tint = -0.2f,
+                gamma = t(0.9f, 0.86f, 1.35f),
+                shadowTint = t(0.34f, 0.40f, 0.66f), shadowAmt = 0.42f,
+                highTint = t(0.66f, 0.66f, 0.34f), highAmt = 0.38f,
+                grain = 0.32f, halation = 0.15f, vignette = 0.45f, leakChance = 0.25f
+            ),
+            FilmStock(
+                "caducado400", "CADUCADO", 400, "VENCIDO 2004",
+                "Un carrete olvidado en un cajón. Colores corridos y fugas de luz.",
+                c("#7A5836"), c("#E9D9B8"),
+                saturation = 0.8f, contrast = 0.08f, fade = 0.12f, whitePoint = 0.9f, temp = 0.22f, tint = 0.25f,
+                gamma = t(0.95f, 1.04f, 1.02f),
+                shadowTint = t(0.55f, 0.42f, 0.58f), shadowAmt = 0.35f,
+                highTint = t(0.62f, 0.58f, 0.42f), highAmt = 0.3f,
+                grain = 0.62f, grainSize = 1.5f, halation = 0.2f, bloom = 0.1f, vignette = 0.5f, leakChance = 0.8f
+            ),
+            FilmStock(
+                "instant", "INSTANTÁNEA", 640, "INSTANTÁNEA",
+                "Marco blanco, negros azulados, luces cremosas.",
+                c("#F1EDE4"), c("#262626"),
+                saturation = 0.84f, contrast = 0.14f, fade = 0.1f, whitePoint = 0.92f, temp = 0.25f, tint = 0.05f,
+                shadowTint = t(0.44f, 0.50f, 0.62f), shadowAmt = 0.32f,
+                highTint = t(0.62f, 0.58f, 0.45f), highAmt = 0.3f,
+                grain = 0.2f, halation = 0.1f, bloom = 0.12f, vignette = 0.45f, leakChance = 0.2f,
+                border = Border.INSTANT
+            ),
+            FilmStock(
+                "plata400", "PLATA", 400, "BLANCO Y NEGRO",
+                "Blanco y negro clásico de reportaje. Grano visible, grises ricos.",
+                c("#DCDCD6"), c("#151515"),
+                bw = true, bwMix = floatArrayOf(0.30f, 0.56f, 0.14f),
+                contrast = 0.42f, fade = 0.025f,
+                highTint = t(0.53f, 0.51f, 0.48f), highAmt = 0.15f,
+                grain = 0.55f, grainSize = 1.2f, halation = 0f, bloom = 0.05f, vignette = 0.32f
+            ),
+            FilmStock(
+                "noir3200", "NOIR", 3200, "B/N FORZADO",
+                "Forzado a 3200. Negros que se comen todo, grano grueso.",
+                c("#141414"), c("#EDEDED"),
+                bw = true, bwMix = floatArrayOf(0.55f, 0.38f, 0.07f),
+                contrast = 0.88f, fade = 0.0f, whitePoint = 0.98f,
+                grain = 0.95f, grainSize = 1.8f, halation = 0f, bloom = 0.15f, vignette = 0.55f
+            ),
+        )
+
+        fun byId(id: String?) = ALL.firstOrNull { it.id == id } ?: ALL[0]
+    }
+}

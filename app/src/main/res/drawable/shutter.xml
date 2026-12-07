@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item><shape android:shape="oval"><gradient android:angle="270" android:startColor="#8E887D" android:endColor="#E6E0D4" /></shape></item>
+            <item android:bottom="7dp" android:left="7dp" android:right="7dp" android:top="7dp"><shape android:shape="oval"><solid android:color="#141210" /></shape></item>
+            <item android:bottom="13dp" android:left="13dp" android:right="13dp" android:top="13dp"><shape android:shape="oval"><gradient android:type="radial" android:gradientRadius="40dp" android:centerX="0.5" android:centerY="0.6" android:startColor="#8F2219" android:endColor="#5E140E" /></shape></item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item><shape android:shape="oval"><gradient android:angle="270" android:startColor="#F1ECE2" android:endColor="#7E786D" /></shape></item>
+            <item android:bottom="7dp" android:left="7dp" android:right="7dp" android:top="7dp"><shape android:shape="oval"><solid android:color="#141210" /></shape></item>
+            <item android:bottom="11dp" android:left="11dp" android:right="11dp" android:top="11dp"><shape android:shape="oval"><gradient android:type="radial" android:gradientRadius="44dp" android:centerX="0.42" android:centerY="0.35" android:startColor="#E2553F" android:endColor="#8E2017" /></shape></item>
+        </layer-list>
+    </item>
+</selector>

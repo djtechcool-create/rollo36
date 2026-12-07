@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rollo36 — cámara de rollo para Android</title>
+<meta name="description" content="Rollo36 convierte tu Android en una cámara de película: diez carretes, 36 exposiciones, fotómetro de aguja, modo manual y sonido mecánico.">
+<meta property="og:title" content="Rollo36 — cámara de rollo para Android">
+<meta property="og:description" content="Diez carretes, treinta y seis fotos y ruido de obturador de verdad.">
+<meta property="og:image" content="img/oro200.jpg">
+<meta name="theme-color" content="#ebe1cb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231b1713'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23d8d1c2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%231b1713'/%3E%3Ccircle cx='13.5' cy='13.5' r='2' fill='%23f2a43a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<svg class="defs" aria-hidden="true">
+  <filter id="papel"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .25  0 0 0 0 .2  0 0 0 0 .14  0 0 0 .55 0"/></filter>
+  <filter id="tinta"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>
+</svg>
+
+<div class="ribete">
+  <span>Nº 001</span><span>CÁMARA DE ROLLO PARA ANDROID</span><span class="hide-sm">10 EMULSIONES</span><span>36 EXP.</span>
+</div>
+
+<header class="portada">
+  <div class="titular">
+    <p class="antetitulo">Película fotográfica · para teléfonos Android 8 o más nuevos</p>
+    <h1><span class="rollo">Rollo</span><span class="treintayseis">36</span></h1>
+    <p class="bajada">Una cámara de rollo metida en tu teléfono. Eliges el carrete, mides la luz con la aguja, disparas y escuchas la cortinilla. Treinta y seis fotos y a rebobinar.</p>
+    <p class="firma">— Sin cuentas, sin anuncios, sin nube. Las fotos se quedan en tu galería.</p>
+  </div>
+
+  <aside class="boleto" aria-label="Descarga">
+    <div class="boleto-cuerpo">
+      <p class="boleto-tit">Vale por una cámara</p>
+      <a class="descargar" id="descargar" href="Rollo36.apk" download>
+        <span class="d1">Descargar</span>
+        <span class="d2">Rollo36.apk</span>
+      </a>
+      <dl class="boleto-datos">
+        <div><dt>Versión</dt><dd id="version">1.0</dd></div>
+        <div><dt>Peso</dt><dd>1,1 MB</dd></div>
+        <div><dt>Requiere</dt><dd>Android 8+</dd></div>
+      </dl>
+    </div>
+    <div class="boleto-talon">
+      <span>ADMITE<br>UN<br>ROLLO</span>
+    </div>
+    <svg class="sello" viewBox="0 0 120 120" aria-hidden="true">
+      <defs><path id="circ" d="M60,60 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0"/></defs>
+      <g filter="url(#tinta)">
+        <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="60" cy="60" r="34" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <text font-family="Courier Prime" font-weight="700" font-size="11" letter-spacing="2.4" fill="currentColor"><textPath href="#circ">GRATIS · SIN ANUNCIOS · HECHO A MANO ·</textPath></text>
+        <text x="60" y="67" text-anchor="middle" font-family="Anton" font-size="22" fill="currentColor">ISO</text>
+      </g>
+    </svg>
+  </aside>
+</header>
+
+<section class="tira-wrap" aria-label="Fotos de muestra">
+  <div class="tira">
+    <div class="tira-pista" id="pista"></div>
+  </div>
+</section>
+
+<section class="papel antes-despues">
+  <div class="col-texto">
+    <h2><em>Lo que hace</em> el laboratorio</h2>
+    <p>El teléfono hace una foto digital limpia, demasiado limpia. Rollo36 la pasa por el laboratorio: curva de película en vez de curva de pantalla, sombras que no llegan a negro puro, altas luces que se suavizan en lugar de quemarse, halos rojizos alrededor de las luces fuertes y grano que se mueve con los medios tonos, como en el negativo de verdad.</p>
+    <p class="nota-margen">Arrastra la línea →<br>izquierda: teléfono, derecha: ORO 200</p>
+  </div>
+  <figure class="comparador" id="comparador">
+    <img src="img/despues.jpg" alt="La misma foto revelada con el carrete ORO 200" width="600" height="400">
+    <div class="comparador-antes" id="antes"><img src="img/antes.jpg" alt="Foto original del teléfono" width="600" height="400"></div>
+    <div class="comparador-linea" id="linea"><span></span></div>
+    <input type="range" min="0" max="100" value="50" id="rango" aria-label="Comparar antes y después">
+    <figcaption><span>DIGITAL</span><span>ORO 200</span></figcaption>
+  </figure>
+</section>
+
+<section class="cuarto-oscuro" id="carretes">
+  <div class="co-cab">
+    <h2>Hoja de contactos</h2>
+    <p>Diez carretes. Toca uno para leer su ficha.</p>
+  </div>
+  <div class="contactos" id="contactos"></div>
+  <p class="ficha-activa" id="ficha" aria-live="polite"></p>
+  <svg class="lapiz" id="lapiz" viewBox="0 0 200 140" aria-hidden="true"><path d="M30,74 C24,30 92,8 146,22 C190,34 196,92 152,116 C110,138 40,126 26,90 C18,66 40,40 70,30" fill="none" stroke="#d83a26" stroke-width="5" stroke-linecap="round"/></svg>
+</section>
+
+<section class="papel ficha-tecnica">
+  <h2><em>Ficha</em> técnica</h2>
+  <div class="tabla-wrap">
+    <table>
+      <thead><tr><th>Carrete</th><th>ISO</th><th>Tipo</th><th>Carácter</th></tr></thead>
+      <tbody id="tabla"></tbody>
+    </table>
+  </div>
+  <p class="aclaracion">Los nombres son propios de Rollo36. Cada carrete está inspirado en una familia de película (negativo de consumo, retrato, cine de tungsteno, diapositiva, B/N de reportaje…), no copia ninguna marca.</p>
+</section>
+
+<section class="papel manual">
+  <h2><em>Instrucciones</em> de uso</h2>
+  <ol class="pasos">
+    <li><b>Carga un carrete.</b> Abajo están las latas. Al cambiar de carrete a mitad de rollo, la cámara rebobina primero; eso suena y tarda, como debe ser. Mantén apretada una lata para leer su descripción.</li>
+    <li><b>Mide la luz.</b> Arriba a la derecha hay un fotómetro de aguja. Si la aguja se va a la izquierda, falta luz; a la derecha, sobra. En el centro, a disparar.</li>
+    <li><b>A o M.</b> En <b>A</b> la cámara decide y tú corriges con EV, enfoque y balance de blancos. En <b>M</b> eliges ISO y velocidad de obturación con la rueda, cada paso hace clic. (Algunos teléfonos no permiten modo manual; la app avisa.)</li>
+    <li><b>Enfoca a mano.</b> En los dos modos, A y M, la pestaña <b>FOCO</b> convierte la rueda en un anillo de enfoque: de ∞ hasta la distancia mínima del lente. Mientras enfocas a mano, los bordes nítidos se pintan de rojo en el visor (resalte de enfoque) y el LCD marca <span class="lcd-mini">MF 1.5m</span>. Vuelve a <b>AF</b> al principio de la rueda.</li>
+    <li><b>Dispara.</b> Con el botón rojo o con las teclas de volumen. El visor se apaga un instante, se oye la cortinilla y la palanca de avance, y el contador suma uno.</li>
+    <li><b>Espera el revelado.</b> La pantalla de arriba dice <span class="lcd-mini">● REVELANDO</span>. La miniatura aparece poco a poco, como una instantánea. Las fotos quedan en <i>Imágenes/Rollo36</i>.</li>
+    <li><b>Extras.</b> En el menú <b>≡</b>: fecha naranja impresa, marco de negativo con perforaciones (o marco blanco en INSTANTÁNEA), fugas de luz, sonido, y revelar una foto que ya tengas en la galería.</li>
+  </ol>
+</section>
+
+<section class="papel instalar">
+  <h2><em>Cómo</em> instalarla</h2>
+  <div class="instalar-grid">
+    <div><span class="num">1</span><p>Abre esta página desde el teléfono y toca <b>Descargar</b>.</p></div>
+    <div><span class="num">2</span><p>Android preguntará si permites instalar apps de este origen. Di que sí para el navegador (solo hace falta la primera vez).</p></div>
+    <div><span class="num">3</span><p>Abre <b>Rollo36</b>, dale permiso a la cámara y carga tu primer rollo.</p></div>
+  </div>
+  <p class="aclaracion">La app no está en Google Play, por eso Android avisa. No pide internet, ni ubicación, ni contactos: solo cámara (y almacenamiento en teléfonos muy viejos).</p>
+</section>
+
+<footer class="pie">
+  <p>Rollo36 · hecho a mano · <a id="repo" href="https://github.com/">código fuente</a></p>
+  <p class="pie-fino">Fotos de muestra: dominio público y CC0 (colección de ejemplos de scikit-image).</p>
+</footer>
+
+<script src="pagina.js"></script>
+</body>
+</html>

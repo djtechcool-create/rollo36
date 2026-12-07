@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rollo36</string>
+    <string name="shutter">Disparar</string>
+    <string name="last_photo">Última foto</string>
+    <string name="flip">Cambiar cámara</string>
+    <string name="flash">Flash</string>
+    <string name="mode">Modo automático o manual</string>
+    <string name="settings">Ajustes</string>
+    <string name="no_camera_permission">Rollo36 necesita la cámara para funcionar.\nToca aquí para dar permiso.</string>
+</resources>

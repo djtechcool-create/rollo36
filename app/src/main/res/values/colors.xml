@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="body">#1A1613</color>
+    <color name="body_dark">#0F0D0B</color>
+    <color name="chrome">#C9C3B6</color>
+    <color name="paper">#E9DFC9</color>
+    <color name="amber">#FFB03A</color>
+    <color name="amber_dim">#5A3E14</color>
+    <color name="lcd">#14130E</color>
+    <color name="red">#C8362B</color>
+    <color name="ink">#1E1A16</color>
+</resources>
