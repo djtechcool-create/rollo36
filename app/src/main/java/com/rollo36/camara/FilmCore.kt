@@ -189,7 +189,7 @@ object FilmCore {
             val t = ((l - 0.45f) / 0.55f).coerceIn(0f, 1f)
             1f + 10f * t * t
         }
-        val rad = (longEdge * 0.004f / q).coerceIn(1.2f, 5f)
+        val rad = (longEdge * 0.003f / q).coerceIn(1f, 4f)
         val ri = rad.toInt() + 1
         // núcleo: disco con el borde algo más brillante (como los objetivos antiguos)
         val kx = ArrayList<Int>(); val ky = ArrayList<Int>(); val kw = ArrayList<Float>()
@@ -218,9 +218,11 @@ object FilmCore {
             }
         }
 
-        val softAmt = (0.5f * k).coerceIn(0f, 0.75f)
-        val bokAmt = (0.35f * k).coerceIn(0f, 0.45f)
-        val ca = 0.0016f * k * caK
+        // todo "apenitas": la mayoría de la foto queda igual de nítida
+        val kk = k.coerceAtMost(1.2f)
+        val softAmt = 0.2f * kk
+        val bokAmt = 0.2f * kk
+        val ca = 0.0008f * kk * caK
         val cx = (w - 1) / 2f; val cy = (h - 1) / 2f
         val invHq = 1f / hq; val invQ = 1f / q
         IntStream.range(0, h).parallel().forEach { y ->
@@ -246,7 +248,7 @@ object FilmCore {
                 b += (sampleC(half[2], hw, hh, hx, hy) - b) * softAmt
                 // fondo desenfocado hacia los bordes
                 val dd = sqrt(d2 * 2f)
-                var m = ((dd - 0.62f) / 0.8f).coerceIn(0f, 1f)
+                var m = ((dd - 0.72f) / 0.7f).coerceIn(0f, 1f)
                 m = m * m * (3 - 2 * m) * bokAmt
                 if (m > 0.002f) {
                     val bx2 = (x + 0.5f) * invQ - 0.5f; val by2 = (y + 0.5f) * invQ - 0.5f
