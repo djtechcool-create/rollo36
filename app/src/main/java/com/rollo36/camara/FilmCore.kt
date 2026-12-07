@@ -283,6 +283,20 @@ object FilmCore {
     private fun sampleC(m: FloatArray, w: Int, h: Int, x: Float, y: Float) =
         sample(m, w, h, x.coerceIn(0f, w - 1f), y.coerceIn(0f, h - 1f))
 
+    private val toLin = FloatArray(256) { (it / 255f).pow(2.2f) }
+
+    /** Suma dos exposiciones en luz lineal (resultado en [a]). */
+    fun multiExpose(a: IntArray, b: IntArray) {
+        IntStream.range(0, a.size).parallel().forEach { i ->
+            val p = a[i]; val q = b[i]
+            fun ch(sh: Int): Int {
+                val v = (toLin[(p shr sh) and 255] + toLin[(q shr sh) and 255]) * 0.62f
+                return ((v.coerceIn(0f, 1f)).pow(1f / 2.2f) * 255f + 0.5f).toInt()
+            }
+            a[i] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+        }
+    }
+
     private fun sample(m: FloatArray, w: Int, h: Int, x: Float, y: Float, wrap: Boolean = false): Float {
         var x0 = x.toInt(); var y0 = y.toInt()
         val fx = x - x0; val fy = y - y0

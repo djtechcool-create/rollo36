@@ -17,14 +17,16 @@ class AnalogSound(private val ctx: Context) {
     private val rnd = Random(36)
     var enabled = true
 
-    private val pool: SoundPool = SoundPool.Builder()
-        .setMaxStreams(6)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        ).build()
+    private val pool: SoundPool? = runCatching {
+        SoundPool.Builder()
+            .setMaxStreams(6)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            ).build()
+    }.getOrNull()
 
     private var shutterId = 0
     private var shutter2Id = 0
@@ -43,11 +45,11 @@ class AnalogSound(private val ctx: Context) {
 
     init {
         // grabaciones reales de una réflex de película (ver SONIDOS-LICENCIA.txt)
-        shutterId = pool.load(ctx, R.raw.obturador, 1)
-        shutter2Id = pool.load(ctx, R.raw.obturador2, 1)
-        driveId = pool.load(ctx, R.raw.arrastre, 1)
-        stopId = pool.load(ctx, R.raw.tope, 1)
-        tickId = pool.load(ctx, R.raw.clic, 1)
+        shutterId = pool?.load(ctx, R.raw.obturador, 1) ?: 0
+        shutter2Id = pool?.load(ctx, R.raw.obturador2, 1) ?: 0
+        driveId = pool?.load(ctx, R.raw.arrastre, 1) ?: 0
+        stopId = pool?.load(ctx, R.raw.tope, 1) ?: 0
+        tickId = pool?.load(ctx, R.raw.clic, 1) ?: 0
     }
 
     // ---------------------------------------------------------------- reproducir
@@ -112,7 +114,7 @@ class AnalogSound(private val ctx: Context) {
     }
 
     private fun play(id: Int, vol: Float, rate: Float = 1f) {
-        if (id != 0) pool.play(id, vol, vol, 1, 0, rate.coerceIn(0.5f, 2f))
+        if (id != 0) pool?.play(id, vol, vol, 1, 0, rate.coerceIn(0.5f, 2f))
     }
 
     private fun vibrate(timings: LongArray, amps: IntArray) {
@@ -130,6 +132,6 @@ class AnalogSound(private val ctx: Context) {
         }
     }
 
-    fun release() = pool.release()
+    fun release() { pool?.release() }
 
 }

@@ -54,32 +54,41 @@
 
                 <TextView
                     android:id="@+id/stockName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="18dp"
                     android:fontFamily="@font/courier_prime_bold"
                     android:maxLines="1"
                     android:text="ORO 200"
                     android:textColor="@color/amber"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:autoSizeMinTextSize="9sp"
+                    android:autoSizeTextType="uniform"
                     android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/exposureText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="15dp"
                     android:fontFamily="@font/courier_prime"
                     android:maxLines="1"
                     android:text="A  1/125  ISO 200"
                     android:textColor="#C9892E"
+                    android:autoSizeMaxTextSize="11sp"
+                    android:autoSizeMinTextSize="9sp"
+                    android:autoSizeTextType="uniform"
                     android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/statusText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="13dp"
                     android:fontFamily="@font/courier_prime_bold"
                     android:maxLines="1"
                     android:text=""
                     android:textColor="#E2553F"
+                    android:autoSizeMaxTextSize="10sp"
+                    android:autoSizeMinTextSize="9sp"
+                    android:autoSizeTextType="uniform"
                     android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>

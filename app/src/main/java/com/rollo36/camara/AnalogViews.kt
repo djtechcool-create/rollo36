@@ -68,6 +68,9 @@ class LeverView(ctx: Context) : View(ctx) {
     }
     private val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58); style = Paint.Style.STROKE; strokeWidth = ctx.px(2.2f); strokeCap = Paint.Cap.ROUND }
 
+    private var plateH = 0f
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58) }
+
     private fun travel() = width * 0.5f
 
     @SuppressLint("ClickableViewAccessibility")
@@ -146,7 +149,10 @@ class LeverView(ctx: Context) : View(ctx) {
         val w = width.toFloat(); val h = height.toFloat()
         val r = h * 0.22f
         // placa superior de la cámara
-        plate.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.rgb(58, 54, 48), Color.rgb(32, 29, 26), Color.rgb(22, 20, 18)), null, Shader.TileMode.CLAMP)
+        if (plate.shader == null || plateH != h) {
+            plateH = h
+            plate.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.rgb(58, 54, 48), Color.rgb(32, 29, 26), Color.rgb(22, 20, 18)), null, Shader.TileMode.CLAMP)
+        }
         c.drawRoundRect(RectF(d * 4, d * 4, w - d * 4, h - d * 4), d * 12, d * 12, plate)
         // ranura con dientes de trinquete
         val sx0 = h * 0.55f; val sx1 = w - h * 0.55f
@@ -168,7 +174,7 @@ class LeverView(ctx: Context) : View(ctx) {
                 c.drawLine(ax - d * 5, sy - d * 6 - h * 0.2f, ax, sy - h * 0.2f, amber)
                 c.drawLine(ax - d * 5, sy + d * 6 - h * 0.2f, ax, sy - h * 0.2f, amber)
             }
-            postInvalidateOnAnimation()
+            postInvalidateDelayed(33)
         }
         // brazo cromado desde el eje (izquierda) hasta el mango que se desliza
         val hx = sx0 + (sx1 - sx0) * p
@@ -186,7 +192,6 @@ class LeverView(ctx: Context) : View(ctx) {
         while (k <= r * 0.6f) { c.drawLine(hx + k, sy - r, hx + k, sy + r, teeth); k += d * 4 }
         teeth.color = Color.rgb(70, 64, 56)
         if (!locked) {
-            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 176, 58) }
             c.drawCircle(hx, sy - r * 1.6f, d * 3f, dot)
         }
     }

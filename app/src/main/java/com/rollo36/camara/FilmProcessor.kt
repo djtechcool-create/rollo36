@@ -39,6 +39,9 @@ object FilmProcessor {
         val frame: Int,
         val roll: Int,
         val lens: Boolean = true,
+        val exposureSec: Double = 0.0,   // velocidad real del disparo (para el EXIF)
+        val fNumber: Float = 0f,
+        val multiple: Boolean = false,
     )
 
     fun decode(bytes: ByteArray, rotation: Int?, mirror: Boolean = false): Bitmap {
@@ -248,24 +251,58 @@ object FilmProcessor {
         return uri
     }
 
-    fun save(ctx: Context, bmp: Bitmap): Uri? {
+    fun save(ctx: Context, bmp: Bitmap, stock: FilmStock, opt: Options): Uri? {
         val name = "R36_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Rollo36")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
+        val tmp = java.io.File(ctx.cacheDir, name)
+        try {
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+            writeExif(tmp, stock, opt)
+            return saveFile(ctx, tmp, name)
+        } finally {
+            tmp.delete()
         }
-        val cr = ctx.contentResolver
-        val uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        cr.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 94, it) }
-        if (Build.VERSION.SDK_INT >= 29) {
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            cr.update(uri, values, null, null)
-        }
-        return uri
     }
+
+    /**
+     * Anota el negativo como lo haría un fotógrafo en su libreta: carrete, ISO de la caja,
+     * velocidad, diafragma, rollo y fotograma. Se ve en cualquier visor de EXIF.
+     */
+    fun writeExif(file: java.io.File, stock: FilmStock, opt: Options) {
+        runCatching {
+            val ex = ExifInterface(file)
+            val now = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date())
+            val desc = "${stock.name} ${stock.iso} · ${stock.kind.lowercase()} · rollo ${opt.roll} · foto ${String.format(Locale.US, "%02d", opt.frame)}" +
+                (if (opt.multiple) " · exposición múltiple" else "")
+            ex.setAttribute(ExifInterface.TAG_MAKE, "Rollo36")
+            ex.setAttribute(ExifInterface.TAG_MODEL, "Rollo36 · ${stock.name} ${stock.iso}")
+            ex.setAttribute(ExifInterface.TAG_SOFTWARE, "Rollo36")
+            ex.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, desc)
+            ex.setAttribute(ExifInterface.TAG_USER_COMMENT, desc)
+            ex.setAttribute(ExifInterface.TAG_DATETIME, now)
+            ex.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, now)
+            ex.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, now)
+            ex.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, stock.iso.coerceAtMost(65535).toString())
+            if (opt.exposureSec > 0) ex.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, String.format(Locale.US, "%.6f", opt.exposureSec))
+            if (opt.fNumber > 0) ex.setAttribute(ExifInterface.TAG_F_NUMBER, String.format(Locale.US, "%.1f", opt.fNumber))
+            ex.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            ex.saveAttributes()
+        }
+    }
+
+    /**
+     * Exposición múltiple: dos tomas sobre el mismo fotograma. La película suma luz,
+     * así que se suman en luz lineal (cada una "a medio paso") y se recorta arriba.
+     */
+    fun multiExpose(a: Bitmap, b: Bitmap): Bitmap {
+        val w = a.width; val h = a.height
+        val bb = if (b.width == w && b.height == h) b else Bitmap.createScaledBitmap(b, w, h, true)
+        val pa = IntArray(w * h); val pb = IntArray(w * h)
+        a.getPixels(pa, 0, w, 0, 0, w, h); bb.getPixels(pb, 0, w, 0, 0, w, h)
+        FilmCore.multiExpose(pa, pb)
+        val out = a.copy(Bitmap.Config.ARGB_8888, true)
+        out.setPixels(pa, 0, w, 0, 0, w, h)
+        if (bb !== b) bb.recycle()
+        return out
+    }
+
 }

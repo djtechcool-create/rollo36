@@ -229,6 +229,19 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     var cine = false
     var recording = false
+    /** Cuadrícula de tercios grabada en la pantalla de enfoque. */
+    var grid = false
+        set(v) { field = v; invalidate() }
+    /** Inclinación en grados (null = nivel apagado). */
+    var level: Float? = null
+    /** Segundos que faltan del disparador automático (0 = apagado). */
+    var timer = 0
+    private val gridP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 240, 232, 214); strokeWidth = ctx.dp(0.8f) }
+    private val levelP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = ctx.dp(1.6f); strokeCap = Paint.Cap.ROUND }
+    private val timerP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 50, 36) }
+    private val timerT = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(230, 255, 236, 220); textSize = ctx.dp(44f); typeface = ctx.mono(true); textAlign = Paint.Align.CENTER
+    }
     private val recP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 40, 30) }
     private val recT = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(240, 235, 225); textSize = ctx.dp(12f); typeface = ctx.mono(true) }
 
@@ -339,6 +352,32 @@ class ViewfinderOverlay(ctx: Context) : View(ctx) {
             }
         } else drawFocusingScreen(c, w, h)
 
+        if (grid) {
+            c.drawLine(w / 3, 0f, w / 3, h, gridP); c.drawLine(2 * w / 3, 0f, 2 * w / 3, h, gridP)
+            c.drawLine(0f, h / 3, w, h / 3, gridP); c.drawLine(0f, 2 * h / 3, w, 2 * h / 3, gridP)
+        }
+        level?.let { a ->
+            // dos marcas fijas a los lados y una línea que gira con el teléfono
+            val ok = kotlin.math.abs(a) < 1f
+            levelP.color = if (ok) Color.rgb(255, 176, 58) else Color.argb(170, 240, 232, 214)
+            val cx = w / 2; val cy = h / 2; val L = w * 0.16f; val gap = w * 0.2f
+            c.drawLine(cx - gap - L * 0.4f, cy, cx - gap, cy, levelP)
+            c.drawLine(cx + gap, cy, cx + gap + L * 0.4f, cy, levelP)
+            c.save(); c.rotate(a, cx, cy)  // el horizonte real gira al revés que el teléfono
+            c.drawLine(cx - gap - L, cy, cx - gap - L * 0.5f, cy, levelP)
+            c.drawLine(cx + gap + L * 0.5f, cy, cx + gap + L, cy, levelP)
+            c.restore()
+        }
+        if (timer > 0) {
+            // piloto rojo del disparador automático: parpadea más rápido al final
+            val period = if (timer > 2) 500L else 125L
+            if ((now / period) % 2 == 0L) {
+                timerP.setShadowLayer(w * 0.03f, 0f, 0f, Color.argb(220, 255, 40, 20))
+                c.drawCircle(w - w * 0.08f, w * 0.08f, w * 0.02f, timerP)
+            }
+            c.drawText(timer.toString(), w / 2, h * 0.3f, timerT)
+        }
+
         focusAt?.let { (fx, fy) ->
             if (now < focusUntil) {
                 val s = w * 0.08f
@@ -403,9 +442,13 @@ class CanisterView(ctx: Context, val stock: FilmStock) : View(ctx) {
         val br = RectF(left, top + d * 6, left + bw, bottom - d * 6)
         c.drawRect(br, body)
         txt.color = stock.label
+        // el nombre corre a lo largo de la lata y se achica si no cabe
         txt.textSize = d * 8.5f
+        val room = br.height() - d * 8
+        val tw = txt.measureText(stock.name)
+        if (tw > room) txt.textSize *= room / tw
         c.save(); c.rotate(-90f, w / 2, br.centerY())
-        c.drawText(stock.name.take(9), w / 2, br.centerY() + d * 3, txt)
+        c.drawText(stock.name, w / 2, br.centerY() + txt.textSize * 0.35f, txt)
         c.restore()
         txt.textSize = d * 9f
         txt.color = Color.rgb(230, 222, 205)
@@ -427,6 +470,8 @@ class LedBarView(ctx: Context) : View(ctx) {
     var shutter = "125"; var aperture = "1.8"; var iso = "400"
     var manual = false; var mf: String? = null; var frames = 36; var flash = false
     var cineText: String? = null
+    /** Indicadores extra a la izquierda del contador: 10s (temporizador), ME1/ME2 (múltiple). */
+    var extra: String? = null
     private var ev = 0f
     private var shownEv = 0f
     private val green = Color.rgb(120, 255, 106)
@@ -487,8 +532,10 @@ class LedBarView(ctx: Context) : View(ctx) {
         val fr = cineText ?: frames.coerceAtLeast(0).toString()
         val fw = txt.measureText(fr)
         c.drawText(fr, w - fw - d * 8, base, txt)
-        if (flash) c.drawText("ϟ", w - fw - d * 24, base, amber)
-        if (manual) c.drawText("M", w - fw - d * (if (flash) 40 else 24), base, txt)
+        var rx = w - fw - d * 8 - d * 8
+        if (flash) { rx -= amber.measureText("ϟ"); c.drawText("ϟ", rx, base, amber); rx -= d * 6 }
+        if (manual) { rx -= txt.measureText("M"); c.drawText("M", rx, base, txt); rx -= d * 6 }
+        extra?.let { e -> rx -= amber.measureText(e); c.drawText(e, rx, base, amber) }
         if (abs(ev - shownEv) > 0.01f) postInvalidateOnAnimation()
     }
 }
