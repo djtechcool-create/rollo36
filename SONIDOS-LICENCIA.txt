@@ -1,11 +1,14 @@
-Los sonidos de app/src/main/res/raw provienen del Android Open Source Project
-(frameworks/base/data/sounds/effects/ogg):
+Sonidos de app/src/main/res/raw
+================================
 
-  obturador.ogg  <- camera_click.ogg
-  trinquete.ogg  <- KeypressStandard.ogg
-  tope.ogg       <- Lock.ogg
-  clic.ogg       <- KeypressReturn.ogg
+obturador.ogg, obturador2.ogg, arrastre.ogg, tope.ogg
+  Recortes de "Canon T50 shutter noise.ogg", autor: Francois C (Wikimedia Commons)
+  https://commons.wikimedia.org/wiki/File:Canon_T50_shutter_noise.ogg
+  Licencia: Creative Commons Attribution-Share Alike 3.0 (CC BY-SA 3.0)
+  https://creativecommons.org/licenses/by-sa/3.0/
+  Cambios: recortados, mono, normalizados. Los recortes se distribuyen bajo la misma licencia.
 
-Copyright (C) The Android Open Source Project
-Licensed under the Apache License, Version 2.0
-http://www.apache.org/licenses/LICENSE-2.0
+clic.ogg
+  Recorte de "Camera focus.oga", autor: Lycopene579 (Wikimedia Commons)
+  https://commons.wikimedia.org/wiki/File:Camera_focus.oga
+  Licencia: CC0 1.0 (dominio público)

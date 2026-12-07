@@ -11,16 +11,17 @@ import kotlin.math.sqrt
  * El "laboratorio": recibe píxeles ARGB y los revela según un carrete.
  * No usa nada de Android para poder probarse en la JVM.
  *
- * Orden: balance de blancos -> saturación / mezcla B/N -> curva característica (S + desvanecido +
+ * Orden: objetivo (suavidad + desenfoque de fondo + aberración cromática) -> balance de blancos -> saturación / mezcla B/N -> curva característica (S + desvanecido +
  * gamma por canal) -> virado de sombras y luces -> halación y bloom -> viñeta -> grano.
  */
 object FilmCore {
     private const val LUT_N = 1024
     private const val NOISE_N = 256
 
-    fun develop(px: IntArray, w: Int, h: Int, s: FilmStock, seed: Long) {
+    fun develop(px: IntArray, w: Int, h: Int, s: FilmStock, seed: Long, lens: Boolean = true) {
         val longEdge = max(w, h)
         val rnd = Random(seed)
+        if (lens && s.lens > 0f && min(w, h) >= 64) lens(px, w, h, s.lens, if (s.bw) 0f else 1f)
 
         // ---- balance de blancos
         val wr = 1f + s.temp * 0.12f + s.tint * 0.04f
@@ -161,6 +162,126 @@ object FilmCore {
             }
         }
     }
+
+    /**
+     * Un objetivo de los de antes, no un sensor de medio formato:
+     *  - un poco de suavidad general (se mezcla con una copia a media resolución),
+     *  - desenfoque de fondo hacia los bordes con disco de diafragma (las luces se vuelven bolitas),
+     *  - un toque de aberración cromática en las esquinas.
+     */
+    private fun lens(px: IntArray, w: Int, h: Int, k: Float, caK: Float) {
+        val src = px.copyOf()
+        val longEdge = max(w, h)
+
+        // --- copia a media resolución para la suavidad
+        val hq = max(2, longEdge / 1800)
+        val hw = (w + hq - 1) / hq; val hh = (h + hq - 1) / hq
+        val half = Array(3) { FloatArray(hw * hh) }
+        downscale(src, w, h, hq, hw, hh, half, linear = false)
+
+        // --- mapa desenfocado para el fondo (en luz lineal, las altas luces pesan más)
+        val q = max(2, longEdge / 700)
+        val sw = (w + q - 1) / q; val sh = (h + q - 1) / q
+        val small = Array(3) { FloatArray(sw * sh) }
+        downscale(src, w, h, q, sw, sh, small, linear = true)
+        val wts = FloatArray(sw * sh) { i ->
+            val l = 0.299f * small[0][i] + 0.587f * small[1][i] + 0.114f * small[2][i]
+            val t = ((l - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            1f + 10f * t * t
+        }
+        val rad = (longEdge * 0.0075f * k / q).coerceIn(1.5f, 9f)
+        val ri = rad.toInt() + 1
+        // núcleo: disco con el borde algo más brillante (como los objetivos antiguos)
+        val kx = ArrayList<Int>(); val ky = ArrayList<Int>(); val kw = ArrayList<Float>()
+        for (j in -ri..ri) for (i in -ri..ri) {
+            val d = sqrt((i * i + j * j).toFloat()) / rad
+            if (d <= 1f) { kx += i; ky += j; kw += if (d > 0.75f) 1.35f else 1f }
+        }
+        val nK = kx.size
+        val kxa = kx.toIntArray(); val kya = ky.toIntArray(); val kwa = kw.toFloatArray()
+        val bok = Array(3) { FloatArray(sw * sh) }
+        IntStream.range(0, sh).parallel().forEach { y ->
+            for (x in 0 until sw) {
+                var ar = 0f; var ag = 0f; var ab = 0f; var aw = 0f
+                for (n in 0 until nK) {
+                    val xx = (x + kxa[n]).coerceIn(0, sw - 1)
+                    val yy = (y + kya[n]).coerceIn(0, sh - 1)
+                    val idx = yy * sw + xx
+                    val ww = wts[idx] * kwa[n]
+                    ar += small[0][idx] * ww; ag += small[1][idx] * ww; ab += small[2][idx] * ww; aw += ww
+                }
+                val o = y * sw + x
+                // de vuelta a gamma
+                bok[0][o] = (ar / aw).pow(1f / 2.2f)
+                bok[1][o] = (ag / aw).pow(1f / 2.2f)
+                bok[2][o] = (ab / aw).pow(1f / 2.2f)
+            }
+        }
+
+        val softAmt = (0.5f * k).coerceIn(0f, 0.75f)
+        val bokAmt = (0.8f * k).coerceIn(0f, 1f)
+        val ca = 0.0016f * k * caK
+        val cx = (w - 1) / 2f; val cy = (h - 1) / 2f
+        val invHq = 1f / hq; val invQ = 1f / q
+        IntStream.range(0, h).parallel().forEach { y ->
+            val ny = (y - cy) / cy
+            val row = y * w
+            for (x in 0 until w) {
+                val nx = (x - cx) / cx
+                val d2 = (nx * nx + ny * ny) * 0.5f       // 0 en el centro, 1 en las esquinas
+                // aberración cromática: rojo un pelín hacia fuera, azul hacia dentro
+                val sR = 1f + ca * d2; val sB = 1f - ca * d2
+                val rx = (cx + (x - cx) * sR + 0.5f).toInt().coerceIn(0, w - 1)
+                val ry = (cy + (y - cy) * sR + 0.5f).toInt().coerceIn(0, h - 1)
+                val bx = (cx + (x - cx) * sB + 0.5f).toInt().coerceIn(0, w - 1)
+                val by = (cy + (y - cy) * sB + 0.5f).toInt().coerceIn(0, h - 1)
+                val pg = src[row + x]
+                var r = ((src[ry * w + rx] shr 16) and 255) / 255f
+                var g = ((pg shr 8) and 255) / 255f
+                var b = (src[by * w + bx] and 255) / 255f
+                // suavidad
+                val hx = (x + 0.5f) * invHq - 0.5f; val hy = (y + 0.5f) * invHq - 0.5f
+                r += (sampleC(half[0], hw, hh, hx, hy) - r) * softAmt
+                g += (sampleC(half[1], hw, hh, hx, hy) - g) * softAmt
+                b += (sampleC(half[2], hw, hh, hx, hy) - b) * softAmt
+                // fondo desenfocado hacia los bordes
+                val dd = sqrt(d2 * 2f)
+                var m = ((dd - 0.42f) / 0.85f).coerceIn(0f, 1f)
+                m = m * m * (3 - 2 * m) * bokAmt
+                if (m > 0.002f) {
+                    val bx2 = (x + 0.5f) * invQ - 0.5f; val by2 = (y + 0.5f) * invQ - 0.5f
+                    r += (sampleC(bok[0], sw, sh, bx2, by2) - r) * m
+                    g += (sampleC(bok[1], sw, sh, bx2, by2) - g) * m
+                    b += (sampleC(bok[2], sw, sh, bx2, by2) - b) * m
+                }
+                val ri2 = (r * 255f + 0.5f).toInt().coerceIn(0, 255)
+                val gi = (g * 255f + 0.5f).toInt().coerceIn(0, 255)
+                val bi = (b * 255f + 0.5f).toInt().coerceIn(0, 255)
+                px[row + x] = (0xFF shl 24) or (ri2 shl 16) or (gi shl 8) or bi
+            }
+        }
+    }
+
+    private fun downscale(src: IntArray, w: Int, h: Int, q: Int, sw: Int, sh: Int, out: Array<FloatArray>, linear: Boolean) {
+        IntStream.range(0, sh).parallel().forEach { y ->
+            for (x in 0 until sw) {
+                var r = 0f; var g = 0f; var b = 0f; var n = 0
+                val y0 = y * q; val x0 = x * q
+                for (yy in y0 until min(h, y0 + q)) for (xx in x0 until min(w, x0 + q)) {
+                    val p = src[yy * w + xx]
+                    var cr = ((p shr 16) and 255) / 255f; var cg = ((p shr 8) and 255) / 255f; var cb = (p and 255) / 255f
+                    if (linear) { cr = cr.pow(2.2f); cg = cg.pow(2.2f); cb = cb.pow(2.2f) }
+                    r += cr; g += cg; b += cb; n++
+                }
+                val o = y * sw + x
+                out[0][o] = r / n; out[1][o] = g / n; out[2][o] = b / n
+            }
+        }
+    }
+
+    /** Bilineal con borde recortado y coordenadas negativas permitidas. */
+    private fun sampleC(m: FloatArray, w: Int, h: Int, x: Float, y: Float) =
+        sample(m, w, h, x.coerceIn(0f, w - 1f), y.coerceIn(0f, h - 1f))
 
     private fun sample(m: FloatArray, w: Int, h: Int, x: Float, y: Float, wrap: Boolean = false): Float {
         var x0 = x.toInt(); var y0 = y.toInt()

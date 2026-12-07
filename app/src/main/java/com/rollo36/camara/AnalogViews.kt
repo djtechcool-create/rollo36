@@ -36,8 +36,8 @@ import kotlin.math.sin
 private fun Context.px(v: Float) = v * resources.displayMetrics.density
 
 /**
- * Palanca de avance: se arrastra con el pulgar ~130° hasta el tope; cada diente del trinquete
- * suena y vibra. Si la película ya está avanzada, la palanca está trabada.
+ * Palanca de avance: se empuja deslizando el pulgar; cada diente del trinquete vibra.
+ * Si la película ya está avanzada, la palanca está trabada.
  */
 class LeverView(ctx: Context) : View(ctx) {
     var locked = false
@@ -49,7 +49,6 @@ class LeverView(ctx: Context) : View(ctx) {
     private var angle = 0f
     private var lastStep = 0
     private var dragging = false
-    private var startTouch = 0f
     private var startAngle = 0f
     private var springAnim: ValueAnimator? = null
 
@@ -66,37 +65,69 @@ class LeverView(ctx: Context) : View(ctx) {
     private fun pivotY() = height * 0.34f
     private fun touchAngle(x: Float, y: Float) = Math.toDegrees(atan2((y - pivotY()).toDouble(), (x - pivotX()).toDouble())).toFloat()
 
+    private var downX = 0f
+    private var downY = 0f
+    private var vt: android.view.VelocityTracker? = null
+
+    /**
+     * Gesto cómodo: basta deslizar el pulgar en cualquier dirección (como empujar la palanca).
+     * La distancia recorrida mueve la palanca; al pasar el 75 % o con un gesto rápido termina sola.
+     */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val travel = width * 0.5f
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 springAnim?.cancel()
                 dragging = true
-                startTouch = norm(touchAngle(e.x, e.y))
+                downX = e.x; downY = e.y
                 startAngle = angle
+                vt?.recycle(); vt = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
                 parent.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
-                // el brazo en reposo apunta a la izquierda (180°) y baja hacia el usuario
-                val delta = startTouch - norm(touchAngle(e.x, e.y))
+                vt?.addMovement(e)
+                val dist = max(kotlin.math.abs(e.x - downX), kotlin.math.abs(e.y - downY))
                 val limit = if (locked) 10f else maxA
-                angle = (startAngle + delta).coerceIn(0f, limit)
+                angle = (startAngle + dist / travel * maxA).coerceIn(0f, limit)
                 val step = (angle / 14f).toInt()
                 if (step != lastStep && !locked) { if (step > lastStep) onStep?.invoke(); lastStep = step }
-                if (!locked && angle >= maxA - 4f) {
-                    dragging = false
-                    onWound?.invoke()
-                    springBack()
-                }
+                if (!locked && angle >= maxA * 0.75f) finishStroke()
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging && locked && angle > 3f) onLockedTry?.invoke()
-                dragging = false
-                springBack()
+                if (!dragging) return true
+                vt?.addMovement(e)
+                vt?.computeCurrentVelocity(1000)
+                val speed = kotlin.math.hypot(vt?.xVelocity ?: 0f, vt?.yVelocity ?: 0f)
+                vt?.recycle(); vt = null
+                if (locked) {
+                    if (angle > 2f || e.actionMasked == MotionEvent.ACTION_UP) onLockedTry?.invoke()
+                    dragging = false; springBack()
+                } else if (e.actionMasked == MotionEvent.ACTION_UP && (angle > maxA * 0.2f && speed > context.px(500f))) {
+                    finishStroke()
+                } else {
+                    dragging = false; springBack()
+                }
             }
         }
         return true
+    }
+
+    /** Lleva la palanca hasta el tope, avanza la película y la deja volver. */
+    private fun finishStroke() {
+        dragging = false
+        springAnim?.cancel()
+        springAnim = ValueAnimator.ofFloat(angle, maxA).apply {
+            duration = ((maxA - angle) * 1.4f).toLong().coerceAtLeast(30)
+            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    onWound?.invoke(); springBack()
+                }
+            })
+            start()
+        }
     }
 
     private fun norm(a: Float): Float { var x = a; if (x < 0) x += 360f; return x }
@@ -195,7 +226,7 @@ class LoadingView(ctx: Context, var stock: FilmStock, private val sound: AnalogS
         addView(cancel, LayoutParams((56 * d).toInt(), (56 * d).toInt(), Gravity.TOP or Gravity.END).apply { topMargin = (40 * d).toInt() })
         addView(lever, LayoutParams((150 * d).toInt(), (130 * d).toInt(), Gravity.BOTTOM or Gravity.END).apply { bottomMargin = (24 * d).toInt(); rightMargin = (16 * d).toInt() })
         lever.visibility = GONE
-        lever.onStep = { sound.tick() }
+        lever.onStep = { sound.ratchet() }
         lever.onWound = {
             sound.wind()
             winds++

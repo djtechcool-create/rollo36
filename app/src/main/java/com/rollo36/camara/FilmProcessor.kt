@@ -38,6 +38,7 @@ object FilmProcessor {
         val leaks: Boolean,
         val frame: Int,
         val roll: Int,
+        val lens: Boolean = true,
     )
 
     fun decode(bytes: ByteArray, rotation: Int?, mirror: Boolean = false): Bitmap {
@@ -90,7 +91,7 @@ object FilmProcessor {
         val seed = System.nanoTime()
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
-        FilmCore.develop(px, w, h, stock, seed)
+        FilmCore.develop(px, w, h, stock, seed, opt.lens)
         src.setPixels(px, 0, w, 0, 0, w, h)
 
         val rnd = Random(seed)

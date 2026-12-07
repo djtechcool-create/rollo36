@@ -37,6 +37,8 @@ data class FilmStock(
     val vignette: Float = 0.3f,
     val leakChance: Float = 0.15f,
     val border: Border = Border.NEGATIVE,
+    val lens: Float = 1f,            // suavidad + desenfoque de fondo del objetivo (0 = nítido)
+    val damage: Float = 0f,          // rayas y polvo en el modo cine (0 = película limpia)
 ) {
     /** Aproximación rápida para el visor en vivo (la foto final usa el revelado completo). */
     fun previewMatrix(): ColorMatrix {
@@ -116,7 +118,7 @@ data class FilmStock(
                 saturation = 1.35f, contrast = 0.62f, fade = 0f, temp = 0.04f,
                 gamma = t(1f, 1f, 0.95f),
                 shadowTint = t(0.44f, 0.44f, 0.62f), shadowAmt = 0.25f,
-                grain = 0.15f, halation = 0.05f, vignette = 0.42f, leakChance = 0.08f
+                grain = 0.15f, halation = 0.05f, vignette = 0.42f, leakChance = 0.08f, lens = 0.85f
             ),
             FilmStock(
                 "verde400", "VERDE", 400, "COLOR NEGATIVO",
@@ -146,7 +148,7 @@ data class FilmStock(
                 gamma = t(0.95f, 1.04f, 1.02f),
                 shadowTint = t(0.55f, 0.42f, 0.58f), shadowAmt = 0.35f,
                 highTint = t(0.62f, 0.58f, 0.42f), highAmt = 0.3f,
-                grain = 0.62f, grainSize = 1.5f, halation = 0.2f, bloom = 0.1f, vignette = 0.5f, leakChance = 0.8f
+                grain = 0.62f, grainSize = 1.5f, halation = 0.2f, bloom = 0.1f, vignette = 0.5f, leakChance = 0.8f, lens = 1.1f, damage = 1f
             ),
             FilmStock(
                 "instant", "INSTANTÁNEA", 640, "INSTANTÁNEA",
@@ -156,7 +158,7 @@ data class FilmStock(
                 shadowTint = t(0.44f, 0.50f, 0.62f), shadowAmt = 0.32f,
                 highTint = t(0.62f, 0.58f, 0.45f), highAmt = 0.3f,
                 grain = 0.2f, halation = 0.1f, bloom = 0.12f, vignette = 0.45f, leakChance = 0.2f,
-                border = Border.INSTANT
+                border = Border.INSTANT, lens = 1.2f
             ),
             FilmStock(
                 "sol160", "SOL", 160, "COLOR NEGATIVO",
@@ -175,7 +177,7 @@ data class FilmStock(
                 gamma = t(0.98f, 1f, 1.03f),
                 shadowTint = t(0.42f, 0.50f, 0.55f), shadowAmt = 0.25f,
                 highTint = t(0.60f, 0.54f, 0.44f), highAmt = 0.2f,
-                grain = 0.12f, halation = 0.3f, bloom = 0.06f, vignette = 0.2f
+                grain = 0.12f, halation = 0.3f, bloom = 0.06f, vignette = 0.2f, lens = 0.85f
             ),
             FilmStock(
                 "noche500t", "NOCHE", 500, "CINE TUNGSTENO 500T",
@@ -195,7 +197,7 @@ data class FilmStock(
                 gamma = t(0.95f, 0.97f, 1.08f),
                 shadowTint = t(0.40f, 0.40f, 0.62f), shadowAmt = 0.35f,
                 highTint = t(0.64f, 0.60f, 0.40f), highAmt = 0.25f,
-                grain = 0.35f, halation = 0.2f, vignette = 0.85f, leakChance = 0.6f
+                grain = 0.35f, halation = 0.2f, vignette = 0.85f, leakChance = 0.6f, lens = 1.45f, damage = 0.4f
             ),
             FilmStock(
                 "sepia100", "SEPIA", 100, "B/N VIRADO",
@@ -205,7 +207,7 @@ data class FilmStock(
                 contrast = 0.25f, fade = 0.07f, whitePoint = 0.93f,
                 shadowTint = t(0.78f, 0.52f, 0.26f), shadowAmt = 0.75f,
                 highTint = t(0.74f, 0.60f, 0.36f), highAmt = 0.7f,
-                grain = 0.4f, grainSize = 1.2f, bloom = 0.08f, vignette = 0.5f
+                grain = 0.4f, grainSize = 1.2f, bloom = 0.08f, vignette = 0.5f, lens = 1.15f, damage = 0.6f
             ),
             FilmStock(
                 "infrarrojo", "INFRARROJO", 400, "B/N INFRARROJO",
@@ -213,7 +215,7 @@ data class FilmStock(
                 c("#3A1D1D"), c("#FF6B57"),
                 bw = true, bwMix = floatArrayOf(0.45f, 1.05f, -0.5f),
                 contrast = 0.6f, fade = 0.02f,
-                grain = 0.6f, grainSize = 1.4f, bloom = 0.35f, vignette = 0.4f
+                grain = 0.6f, grainSize = 1.4f, bloom = 0.35f, vignette = 0.4f, lens = 1.1f
             ),
             FilmStock(
                 "ciano", "CIANOTIPO", 25, "IMPRESIÓN AL SOL",
@@ -223,7 +225,7 @@ data class FilmStock(
                 contrast = 0.35f, fade = 0.1f, whitePoint = 0.95f,
                 shadowTint = t(0.0f, 0.25f, 1.0f), shadowAmt = 1.6f,
                 highTint = t(0.28f, 0.46f, 0.85f), highAmt = 1.1f,
-                grain = 0.25f, vignette = 0.45f
+                grain = 0.25f, vignette = 0.45f, lens = 1.2f, damage = 0.2f
             ),
             FilmStock(
                 "plata400", "PLATA", 400, "BLANCO Y NEGRO",
@@ -235,12 +237,53 @@ data class FilmStock(
                 grain = 0.55f, grainSize = 1.2f, halation = 0f, bloom = 0.05f, vignette = 0.32f
             ),
             FilmStock(
+                "gris100", "GRIS", 100, "B/N GRANO FINO",
+                "Blanco y negro finísimo y limpio. Muchos grises, nada de drama.",
+                c("#9A9C98"), c("#111111"),
+                bw = true, bwMix = floatArrayOf(0.27f, 0.60f, 0.13f),
+                contrast = 0.3f, fade = 0.02f,
+                grain = 0.22f, grainSize = 0.9f, halation = 0f, bloom = 0.04f, vignette = 0.25f, lens = 0.9f
+            ),
+            FilmStock(
+                "orto25", "ORTO", 25, "B/N ORTOCROMÁTICO",
+                "Ciega al rojo: labios y pecas oscuras, cielos blancos. Como los retratos de hace un siglo.",
+                c("#5B4A3A"), c("#F2E9D8"),
+                bw = true, bwMix = floatArrayOf(0.02f, 0.58f, 0.40f),
+                contrast = 0.55f, fade = 0.03f, whitePoint = 0.97f,
+                grain = 0.18f, grainSize = 0.9f, halation = 0f, bloom = 0.1f, vignette = 0.42f, lens = 1.15f, damage = 0.3f
+            ),
+            FilmStock(
+                "funcion250", "FUNCIÓN", 250, "CINE B/N",
+                "Negativo de cine en blanco y negro: cine negro de los 50, luces que brillan.",
+                c("#2E2A26"), c("#E8C66A"),
+                bw = true, bwMix = floatArrayOf(0.33f, 0.55f, 0.12f),
+                contrast = 0.5f, fade = 0.04f,
+                grain = 0.5f, grainSize = 1.3f, halation = 0f, bloom = 0.14f, vignette = 0.4f, lens = 1.05f, damage = 0.5f
+            ),
+            FilmStock(
+                "calle1600", "CALLE", 1600, "B/N EMPUJADO",
+                "Reportaje de noche empujado dos pasos. Grano de arena y contraste duro.",
+                c("#C9B03A"), c("#141414"),
+                bw = true, bwMix = floatArrayOf(0.40f, 0.48f, 0.12f),
+                contrast = 0.7f, fade = 0.01f,
+                grain = 0.8f, grainSize = 1.6f, halation = 0f, bloom = 0.1f, vignette = 0.45f, damage = 0.2f
+            ),
+            FilmStock(
+                "niebla400", "NIEBLA", 400, "B/N SUAVE",
+                "Grises lechosos, negros que nunca llegan a negro. Melancolía de domingo.",
+                c("#B7B2A8"), c("#3A3A3A"),
+                bw = true, bwMix = floatArrayOf(0.30f, 0.58f, 0.12f),
+                contrast = -0.1f, fade = 0.13f, whitePoint = 0.9f,
+                highTint = t(0.53f, 0.51f, 0.48f), highAmt = 0.12f,
+                grain = 0.42f, grainSize = 1.2f, halation = 0f, bloom = 0.16f, vignette = 0.3f, lens = 1.2f
+            ),
+            FilmStock(
                 "noir3200", "NOIR", 3200, "B/N FORZADO",
                 "Forzado a 3200. Negros que se comen todo, grano grueso.",
                 c("#141414"), c("#EDEDED"),
                 bw = true, bwMix = floatArrayOf(0.55f, 0.38f, 0.07f),
                 contrast = 0.88f, fade = 0.0f, whitePoint = 0.98f,
-                grain = 0.95f, grainSize = 1.8f, halation = 0f, bloom = 0.15f, vignette = 0.55f
+                grain = 0.95f, grainSize = 1.8f, halation = 0f, bloom = 0.15f, vignette = 0.55f, damage = 0.3f
             ),
         )
 

@@ -4,6 +4,8 @@
     <item android:id="@+id/opt_date" android:checkable="true" android:title="Fecha impresa" />
     <item android:id="@+id/opt_border" android:checkable="true" android:title="Marco de película" />
     <item android:id="@+id/opt_leaks" android:checkable="true" android:title="Fugas de luz" />
+    <item android:id="@+id/opt_lens" android:checkable="true" android:title="Objetivo antiguo (fondo desenfocado)" />
     <item android:id="@+id/opt_sound" android:checkable="true" android:title="Sonido mecánico" />
+    <item android:id="@+id/opt_develop" android:title="Revelar el rollo ahora (sin acabarlo)" android:visible="false" />
     <item android:id="@+id/opt_rewind" android:title="Rebobinar y cargar carrete nuevo" />
 </menu>

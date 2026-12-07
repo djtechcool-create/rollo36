@@ -237,6 +237,10 @@ class MainActivity : ComponentActivity() {
         refreshCanisters()
         refreshThumb()
         if (analog && !anLoaded) b.root.post { showLoading() }
+        else if (analog && anShot > 0) {
+            Toast.makeText(this, "Rollo reanudado: ${stock.name} ${stock.iso}, $anShot de $anTotal fotos", Toast.LENGTH_LONG).show()
+        }
+        recoverRoll()
     }
 
     override fun onResume() { super.onResume(); orientationListener.enable() }
@@ -329,7 +333,7 @@ class MainActivity : ComponentActivity() {
         b.meterHolder.addView(meter, FrameLayout.LayoutParams(-1, -1))
         lever = LeverView(this)
         b.leverHolder.addView(lever, FrameLayout.LayoutParams(-1, -1))
-        lever.onStep = { sound.tick() }
+        lever.onStep = { sound.ratchet() }
         lever.onWound = { analogWound() }
         lever.onLockedTry = {
             if (anShot >= anTotal) finishRoll()
@@ -516,9 +520,21 @@ class MainActivity : ComponentActivity() {
         pm.menu.findItem(R.id.opt_border).isChecked = prefs.getBoolean("border", false)
         pm.menu.findItem(R.id.opt_leaks).isChecked = prefs.getBoolean("leaks", true)
         pm.menu.findItem(R.id.opt_sound).isChecked = prefs.getBoolean("sound", true)
+        pm.menu.findItem(R.id.opt_lens).isChecked = prefs.getBoolean("lens", true)
+        if (analog) {
+            pm.menu.findItem(R.id.opt_develop).isVisible = anLoaded && anShot > 0
+            pm.menu.findItem(R.id.opt_rewind).isVisible = anLoaded && anShot == 0
+            pm.menu.findItem(R.id.opt_rewind).title = "Cambiar de carrete"
+        }
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.opt_import -> pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                R.id.opt_develop -> android.app.AlertDialog.Builder(this)
+                    .setTitle("¿Revelar ya?")
+                    .setMessage("Llevas $anShot de $anTotal fotos. Se rebobina el rollo y se revela lo que hay; las fotos que faltan se pierden.")
+                    .setPositiveButton("Revelar") { _, _ -> finishRoll() }
+                    .setNegativeButton("Seguir disparando", null)
+                    .show()
                 R.id.opt_rewind -> if (analog) {
                     if (anLoaded && anShot > 0) finishRoll() else if (anLoaded) {
                         anLoaded = false; saveState(); updateCounter(); showLoading()
@@ -526,7 +542,7 @@ class MainActivity : ComponentActivity() {
                 } else if (!rewinding) rewind {}
                 else -> {
                     val key = when (item.itemId) {
-                        R.id.opt_date -> "date"; R.id.opt_border -> "border"; R.id.opt_leaks -> "leaks"; else -> "sound"
+                        R.id.opt_date -> "date"; R.id.opt_border -> "border"; R.id.opt_leaks -> "leaks"; R.id.opt_lens -> "lens"; else -> "sound"
                     }
                     val v = !item.isChecked
                     prefs.edit().putBoolean(key, v).apply()
@@ -1183,7 +1199,10 @@ class MainActivity : ComponentActivity() {
                     busyShutter = false
                     updateCounter(); saveState()
                     val target = java.io.File(rollDir(), String.format("%02d.jpg", anShot))
-                    develop(shotStock, anShot, target) { FilmProcessor.decode(bytes, rot, mirror) }
+                    // el negativo crudo se guarda antes de revelar: si se cierra la app, no se pierde
+                    val raw = java.io.File(rollDir(), String.format("%02d_%d_%d_%s.raw", anShot, rot, if (mirror) 1 else 0, shotStock.id))
+                    runCatching { raw.writeBytes(bytes) }
+                    develop(shotStock, anShot, target, raw) { FilmProcessor.decode(bytes, rot, mirror) }
                     return
                 }
                 advanceFrame()
@@ -1251,7 +1270,23 @@ class MainActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ laboratorio
 
-    private fun develop(s: FilmStock, shotFrame: Int, toFile: java.io.File? = null, source: () -> Bitmap) {
+    /** Revela los negativos que quedaron sin revelar si la app se cerró a mitad de un rollo. */
+    private fun recoverRoll() {
+        if (!anLoaded || anRoll.isEmpty()) return
+        val raws = rollDir().listFiles { f -> f.extension == "raw" } ?: return
+        for (r in raws.sortedBy { it.name }) {
+            val parts = r.nameWithoutExtension.split("_")
+            val n = parts.getOrNull(0)?.toIntOrNull() ?: continue
+            val target = java.io.File(r.parentFile, String.format("%02d.jpg", n))
+            if (target.exists()) { r.delete(); continue }
+            val rot = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val mirror = parts.getOrNull(2) == "1"
+            val st = FilmStock.byId(parts.drop(3).joinToString("_").ifEmpty { stock.id })
+            develop(st, n, target, r) { FilmProcessor.decode(r.readBytes(), rot, mirror) }
+        }
+    }
+
+    private fun develop(s: FilmStock, shotFrame: Int, toFile: java.io.File? = null, rawFile: java.io.File? = null, source: () -> Bitmap) {
         pending++
         updateStatus()
         val opt = FilmProcessor.Options(
@@ -1260,6 +1295,7 @@ class MainActivity : ComponentActivity() {
             leaks = prefs.getBoolean("leaks", true),
             frame = shotFrame,
             roll = roll,
+            lens = prefs.getBoolean("lens", true),
         )
         lifecycleScope.launch {
             val result = labMutex.withLock {
@@ -1269,7 +1305,10 @@ class MainActivity : ComponentActivity() {
                         val out = FilmProcessor.develop(this@MainActivity, src, s, opt)
                         if (toFile != null) {
                             // modo analógico: la foto queda "en el rollo", sin verla
-                            toFile.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                            val tmp = java.io.File(toFile.path + ".tmp")
+                            tmp.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                            tmp.renameTo(toFile)
+                            rawFile?.delete()
                             out.recycle()
                             return@runCatching null to null
                         }

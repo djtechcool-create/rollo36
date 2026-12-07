@@ -35,11 +35,11 @@ enum class CineFormat(
     val gate: Float,        // redondeo de las esquinas de la ventanilla
     val fps: Int,
 ) {
-    SUPER8("SUPER 8", 4f / 3f, 2.2f, 2.6f, 3.2f, 1f, 1f, 0.09f, 18),
-    MM16("16MM", 1.37f, 1.6f, 1.9f, 1.8f, 0.6f, 0.6f, 0.05f, 24),
-    MM35("35MM", 1.85f, 1f, 1.2f, 0.7f, 0.25f, 0.25f, 0.015f, 24),
-    ANAMORFICO("35MM ANAMÓRFICO", 2.39f, 1f, 1.2f, 0.7f, 0.25f, 0.25f, 0.015f, 24),
-    MM70("70MM", 2.2f, 0.45f, 0.8f, 0.25f, 0.08f, 0.08f, 0.008f, 24),
+    SUPER8("SUPER 8", 4f / 3f, 1.35f, 2f, 3.2f, 1f, 1f, 0.09f, 18),
+    MM16("16MM", 1.37f, 1.05f, 1.6f, 1.8f, 0.6f, 0.6f, 0.05f, 24),
+    MM35("35MM", 1.85f, 0.7f, 1.3f, 0.7f, 0.25f, 0.25f, 0.015f, 24),
+    ANAMORFICO("35MM ANAMÓRFICO", 2.39f, 0.7f, 1.3f, 0.7f, 0.25f, 0.25f, 0.015f, 24),
+    MM70("70MM", 2.2f, 0.4f, 1f, 0.25f, 0.08f, 0.08f, 0.008f, 24),
 }
 
 /** Efecto de CameraX que aplica el carrete y el formato al visor y al video. */
@@ -176,7 +176,7 @@ class CineProcessor : SurfaceProcessor {
             scratchLife--; scratchX += (rnd.nextFloat() - 0.5f) * 0.002f
         } else {
             scratchX = -1f
-            if (rnd.nextFloat() < 0.012f * f.dust) { scratchX = 0.1f + rnd.nextFloat() * 0.8f; scratchLife = 6 + rnd.nextInt(30) }
+            if (rnd.nextFloat() < 0.012f * f.dust * s.damage) { scratchX = 0.1f + rnd.nextFloat() * 0.8f; scratchLife = 6 + rnd.nextInt(30) }
         }
 
         GLES20.glUseProgram(program)
@@ -205,10 +205,10 @@ class CineProcessor : SurfaceProcessor {
         u1("uBw", if (s.bw) 1f else 0f)
         u3("uMix", s.bwMix[0], s.bwMix[1], s.bwMix[2])
         u1("uVig", s.vignette * 0.6f)
-        u1("uGrain", (s.grain * f.grain).coerceAtMost(1.6f) * 0.11f)
+        u1("uGrain", (s.grain * f.grain).coerceAtMost(1.2f) * 0.045f)
         u1("uHal", s.halation)
         u1("uAspect", f.aspect); u1("uGate", f.gate)
-        u1("uFlicker", flicker); u1("uDust", f.dust)
+        u1("uFlicker", flicker); u1("uDust", f.dust * s.damage)
         u1("uScratch", scratchX)
         u1("uSeed", (frame % 997).toFloat())
 
@@ -220,7 +220,7 @@ class CineProcessor : SurfaceProcessor {
             val scale = size.width.coerceAtMost(size.height) / 1080f
             u2("uSize", size.width.toFloat(), size.height.toFloat())
             u2("uWeave", weaveX * scale / size.width, weaveY * scale / size.height)
-            u1("uGrainPx", (f.grainSize * s.grainSize * scale.coerceAtLeast(0.5f)).coerceAtLeast(1f))
+            u1("uGrainPx", (f.grainSize * s.grainSize * scale.coerceAtLeast(0.5f)).coerceAtLeast(1.5f))
             GLES20.glViewport(0, 0, size.width, size.height)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             EGLExt.eglPresentationTimeANDROID(display, egl, st.timestamp)
@@ -269,7 +269,8 @@ uniform vec3 uWb, uGamma, uSh, uHi, uMix;
 uniform float uSat, uA, uFade, uWhite, uBw, uVig, uGrain, uGrainPx, uHal;
 uniform float uAspect, uGate, uFlicker, uDust, uScratch, uSeed;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed * 0.731) * 43758.5453); }
+// hash sin seno: en las GPU de los móviles sin() con números grandes pinta rayas
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031 + uSeed * 0.0619); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 tex(vec2 uv) { return texture2D(uTex, (uTexM * vec4(uv, 0.0, 1.0)).xy).rgb; }
 float curve(float x) { x = clamp(x, 0.0, 1.0); float a = pow(x, uA); float y = a / (a + pow(1.0 - x, uA)); y = 1.0 - pow(1.0 - y, 1.08); return uFade + y * (uWhite - uFade); }
 
@@ -288,7 +289,8 @@ void main() {
     float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
     if (sdf > 0.0) { gl_FragColor = vec4(0.015, 0.012, 0.01, 1.0); return; }
 
-    vec2 uv = vUv + uWeave;
+    // un pelín de zoom para que el vaivén nunca muestre el borde del sensor (la "línea blanca")
+    vec2 uv = 0.5 + (vUv - 0.5) * 0.97 + uWeave;
     vec3 c = tex(uv) * uWb;
     if (uBw > 0.5) { float l = dot(c, uMix); c = vec3(l); }
     else { float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, uSat); }
